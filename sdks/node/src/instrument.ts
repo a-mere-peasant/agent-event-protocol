@@ -44,6 +44,7 @@ const DEFAULT_MAX_QUEUE = 10_000;
 class Emitter {
   private queue: AEPEvent[] = [];
   private draining = false;
+  private closed = false;
   private dropped = 0;
 
   constructor(
@@ -52,6 +53,7 @@ class Emitter {
   ) {}
 
   submit(event: AEPEvent): void {
+    if (this.closed) return;
     if (this.queue.length >= this.maxQueue) {
       this.dropped += 1;
       if (this.dropped === 1 || this.dropped % 100 === 0) {
@@ -87,12 +89,16 @@ class Emitter {
     const start = Date.now();
     while (this.queue.length > 0 || this.draining) {
       if (Date.now() - start > timeoutMs) return false;
-      await new Promise((r) => setTimeout(r, 10));
+      await new Promise<void>((r) => {
+        const timer = setTimeout(r, 10);
+        timer.unref?.();
+      });
     }
     return true;
   }
 
   async close(timeoutMs = 5000): Promise<boolean> {
+    this.closed = true;
     return this.flush(timeoutMs);
   }
 }
@@ -404,6 +410,44 @@ export class EmissionCore {
       payload: { tool_name: info.name, error: message, error_type: errorType },
     });
   }
+
+  emitPolicyBlocked(opts: PolicyBlockedOptions): string | undefined {
+    const run = opts.runKey != null ? this.runs.get(opts.runKey) : undefined;
+    const sessionId = opts.sessionId ?? run?.sessionId ?? newSessionId();
+    const traceId = opts.traceId ?? run?.traceId ?? newTraceId();
+    const source = opts.source ?? run?.source ?? "agent://policy";
+    const causationId = opts.causationId ?? (run?.openEventId || undefined);
+    const payload: Record<string, unknown> = {
+      policy: opts.policy,
+      reason: opts.reason,
+      ...(opts.extra ?? {}),
+    };
+    return this.emit({
+      source,
+      type: "policy.blocked",
+      session_id: sessionId,
+      trace_id: traceId,
+      agent_role: opts.agentRole ?? run?.agentRole,
+      parent_session_id: opts.parentSessionId ?? run?.parentSessionId,
+      subject: opts.subject ?? run?.name ?? opts.policy,
+      causation_id: causationId,
+      payload,
+    });
+  }
+}
+
+export interface PolicyBlockedOptions {
+  policy: string;
+  reason: string;
+  runKey?: string | null;
+  sessionId?: string;
+  traceId?: string;
+  source?: string;
+  agentRole?: string;
+  parentSessionId?: string;
+  causationId?: string;
+  subject?: string;
+  extra?: Record<string, unknown>;
 }
 
 // ── LangGraph mapper (framework-agnostic; unit-testable without LangChain) ───
@@ -603,6 +647,7 @@ interface InstrumentState {
 }
 
 let _state: InstrumentState | null = null;
+let _instrumenting: Promise<boolean> | null = null;
 
 function injectHandler(config: unknown, handler: Record<string, unknown>): Record<string, unknown> {
   const cfg: Record<string, unknown> =
@@ -627,74 +672,88 @@ export interface InstrumentOptions {
 /**
  * Enable AEP auto-instrumentation for LangChain.js / LangGraph. Patches
  * `CompiledStateGraph.invoke` / `.stream` to inject an AEP callback handler, so
- * an unmodified `graph.invoke(...)` emits a full AEP DAG. Returns `true` if
- * instrumentation was enabled, `false` (with a warning) if LangGraph is not
- * installed — never throws.
+ * an unmodified `graph.invoke(...)` emits a full AEP DAG. Concurrent calls
+ * share a single initialization promise so prototypes are never double-patched.
+ * Returns `true` if instrumentation was enabled, `false` (with a warning) if
+ * LangGraph is not installed — never throws.
  */
-export async function instrument(options: InstrumentOptions = {}): Promise<boolean> {
-  if (_state) return true; // idempotent
+export function instrument(options: InstrumentOptions = {}): Promise<boolean> {
+  if (_state) return Promise.resolve(true); // idempotent
+  if (_instrumenting) return _instrumenting;
 
-  let CompiledStateGraph: CompiledGraphCtor;
-  let BaseCallbackHandlerClass: new (...args: unknown[]) => Record<string, unknown>;
-  try {
-    ({ CompiledStateGraph } = (await import("@langchain/langgraph")) as unknown as {
-      CompiledStateGraph: CompiledGraphCtor;
-    });
-    ({ BaseCallbackHandler: BaseCallbackHandlerClass } =
-      (await import("@langchain/core/callbacks/base")) as unknown as {
-        BaseCallbackHandler: new (...args: unknown[]) => Record<string, unknown>;
+  const init = (async (): Promise<boolean> => {
+    let CompiledStateGraph: CompiledGraphCtor;
+    let BaseCallbackHandlerClass: new (...args: unknown[]) => Record<string, unknown>;
+    try {
+      ({ CompiledStateGraph } = (await import("@langchain/langgraph")) as unknown as {
+        CompiledStateGraph: CompiledGraphCtor;
       });
-  } catch {
-    console.warn(
-      "AEP: LangGraph (@langchain/langgraph + @langchain/core) is not importable; " +
-        "instrument() is a no-op. Install it to enable Node auto-instrumentation.",
-    );
-    return false;
-  }
+      ({ BaseCallbackHandler: BaseCallbackHandlerClass } =
+        (await import("@langchain/core/callbacks/base")) as unknown as {
+          BaseCallbackHandler: new (...args: unknown[]) => Record<string, unknown>;
+        });
+    } catch {
+      console.warn(
+        "AEP: LangGraph (@langchain/langgraph + @langchain/core) is not importable; " +
+          "instrument() is a no-op. Install it to enable Node auto-instrumentation.",
+      );
+      return false;
+    }
 
-  const client =
-    options.client ?? new AEPClient({ serverUrl: options.serverUrl, apiKey: options.apiKey });
-  const core = new EmissionCore(client);
-  const handler = createLangChainHandler(BaseCallbackHandlerClass, new LangGraphMapper(core));
+    if (_state) return true;
 
-  const originals = new Map<string, (...args: unknown[]) => unknown>();
-  for (const method of ["invoke", "stream"]) {
-    const original = CompiledStateGraph.prototype[method] as
-      | ((...args: unknown[]) => unknown)
-      | undefined;
-    if (typeof original !== "function") continue;
-    originals.set(method, original);
-    CompiledStateGraph.prototype[method] = function (
-      this: unknown,
-      input: unknown,
-      config?: unknown,
-      ...rest: unknown[]
-    ) {
-      const active = _state?.handler;
-      const cfg = active ? injectHandler(config, active) : config;
-      return original.call(this, input, cfg, ...rest);
+    const client =
+      options.client ?? new AEPClient({ serverUrl: options.serverUrl, apiKey: options.apiKey });
+    const core = new EmissionCore(client);
+    const handler = createLangChainHandler(BaseCallbackHandlerClass, new LangGraphMapper(core));
+
+    const originals = new Map<string, (...args: unknown[]) => unknown>();
+    for (const method of ["invoke", "stream"]) {
+      const original = CompiledStateGraph.prototype[method] as
+        | ((...args: unknown[]) => unknown)
+        | undefined;
+      if (typeof original !== "function") continue;
+      originals.set(method, original);
+      CompiledStateGraph.prototype[method] = function (
+        this: unknown,
+        input: unknown,
+        config?: unknown,
+        ...rest: unknown[]
+      ) {
+        const active = _state?.handler;
+        const cfg = active ? injectHandler(config, active) : config;
+        return original.call(this, input, cfg, ...rest);
+      };
+    }
+
+    if (originals.size === 0) {
+      console.warn("AEP: CompiledStateGraph exposes no invoke/stream — instrumentation disabled.");
+      await core.close(0);
+      return false;
+    }
+
+    _state = {
+      core,
+      compiled: CompiledStateGraph,
+      handler,
+      originals,
+      ownsClient: !options.client,
+      client,
     };
-  }
+    return true;
+  })();
 
-  if (originals.size === 0) {
-    console.warn("AEP: CompiledStateGraph exposes no invoke/stream — instrumentation disabled.");
-    await core.close(0);
-    return false;
-  }
-
-  _state = {
-    core,
-    compiled: CompiledStateGraph,
-    handler,
-    originals,
-    ownsClient: !options.client,
-    client,
-  };
-  return true;
+  _instrumenting = init.finally(() => {
+    _instrumenting = null;
+  });
+  return _instrumenting;
 }
 
 /** Undo instrumentation, flush pending telemetry, and release resources. */
 export async function uninstrument(): Promise<void> {
+  if (_instrumenting) {
+    await _instrumenting;
+  }
   const state = _state;
   _state = null;
   if (!state) return;
@@ -702,6 +761,12 @@ export async function uninstrument(): Promise<void> {
     state.compiled.prototype[method] = original;
   }
   await state.core.close(5000);
+}
+
+/** Emit a `policy.blocked` event through the active instrumentor (no-op if uninstrumented). */
+export function emitPolicyBlocked(opts: PolicyBlockedOptions): string | undefined {
+  if (!_state) return undefined;
+  return _state.core.emitPolicyBlocked(opts);
 }
 
 /** Block until queued AEP telemetry has been sent (or `timeout` ms elapses). */
