@@ -16,9 +16,17 @@ from .exceptions import (
 )
 
 
-def handle_response(resp: httpx.Response) -> dict[str, Any]:
-    """Map an httpx response to a parsed dict or raise the appropriate AEP exception."""
+def handle_response(
+    resp: httpx.Response, *, response_type: str = "json"
+) -> Any:
+    """Map an httpx response to parsed JSON/text/bytes or raise the appropriate AEP exception."""
+    if resp.status_code == 204:
+        return None
     if resp.status_code in (200, 201, 202):
+        if response_type == "text":
+            return resp.text
+        if response_type == "bytes":
+            return resp.content
         return resp.json()
     if resp.status_code == 400:
         body = _safe_json(resp)
@@ -43,6 +51,10 @@ def handle_response(resp: httpx.Response) -> dict[str, Any]:
             status_code=resp.status_code,
         )
     resp.raise_for_status()
+    if response_type == "text":
+        return resp.text
+    if response_type == "bytes":
+        return resp.content
     return resp.json()
 
 

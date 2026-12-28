@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import datetime
 import json
 import pathlib
+import re
 import threading
 from typing import Any
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError
 
 from ._types import CORE_EVENT_TYPES
@@ -15,6 +17,35 @@ from ._types import CORE_EVENT_TYPES
 _SCHEMAS_DIR = pathlib.Path(__file__).parent / "schemas"
 _ENVELOPE_SCHEMA_PATH = _SCHEMAS_DIR / "aep-envelope.schema.json"
 _PAYLOAD_SCHEMAS_DIR = _SCHEMAS_DIR / "payloads"
+
+_RFC3339_RE = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:[Zz]|([+-])(\d{2}):(\d{2}))$"
+)
+
+_FORMAT_CHECKER = FormatChecker()
+
+
+@_FORMAT_CHECKER.checks("date-time")
+def _check_date_time(value: object) -> bool:
+    if not isinstance(value, str):
+        return True
+    m = _RFC3339_RE.match(value)
+    if not m:
+        return False
+    year, month, day, hour, minute, second = (int(m.group(i)) for i in range(1, 7))
+    if second == 60:
+        # Allow leap second only if date/time prefix is otherwise valid
+        second = 59
+    try:
+        datetime.datetime(year, month, day, hour, minute, second, tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return False
+    if m.group(8) is not None:
+        tz_h, tz_m = int(m.group(9)), int(m.group(10))
+        if tz_h > 23 or tz_m > 59:
+            return False
+    return True
+
 
 _envelope_validator: Draft202012Validator | None = None
 _payload_schema_cache: dict[str, Draft202012Validator | None] = {}
@@ -30,7 +61,7 @@ def _get_envelope_validator() -> Draft202012Validator:
             return _envelope_validator
         with open(_ENVELOPE_SCHEMA_PATH, encoding="utf-8") as fh:
             schema = json.load(fh)
-        _envelope_validator = Draft202012Validator(schema)
+        _envelope_validator = Draft202012Validator(schema, format_checker=_FORMAT_CHECKER)
     return _envelope_validator
 
 
@@ -57,18 +88,26 @@ def _load_payload_schema(schema_ref: str) -> Draft202012Validator | None:
     if not _PAYLOAD_SCHEMAS_DIR.exists():
         return None
 
-    basename = schema_ref.split("/")[-1]
-    candidate = _PAYLOAD_SCHEMAS_DIR / basename
+    normalized = str(schema_ref).replace("\\", "/")
+    basename = normalized.split("/")[-1]
+    if not basename or basename in (".", "..") or "/" in basename or "\\" in basename:
+        return None
+    base_dir = _PAYLOAD_SCHEMAS_DIR.resolve()
+    candidate = (base_dir / basename).resolve()
+    if not candidate.is_relative_to(base_dir):
+        return None
     if not candidate.exists():
         if not basename.endswith(".schema.json"):
-            candidate = _PAYLOAD_SCHEMAS_DIR / (basename + ".schema.json")
+            candidate = (base_dir / (basename + ".schema.json")).resolve()
+            if not candidate.is_relative_to(base_dir):
+                return None
         if not candidate.exists():
             return None
 
     try:
         with open(candidate, encoding="utf-8") as fh:
             schema = json.load(fh)
-        return Draft202012Validator(schema)
+        return Draft202012Validator(schema, format_checker=_FORMAT_CHECKER)
     except (OSError, SchemaError, ValueError):
         return None
 
