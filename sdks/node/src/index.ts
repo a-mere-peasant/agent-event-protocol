@@ -52,3 +52,15 @@ export {
   type ChainStartInfo,
   type ToolStartInfo,
 } from "./instrument.js";
+export {
+  AEPSpanExporter,
+  ExportResultCode,
+  deterministicEventId,
+  mapSpanToEvents,
+  type AEPSpanExporterOptions,
+  type ExportResult,
+  type MapSpanOptions,
+  type OTelSpanLike,
+  type OTelSpanContextLike,
+  type OTelSpanEventLike,
+} from "./otel/index.js";
