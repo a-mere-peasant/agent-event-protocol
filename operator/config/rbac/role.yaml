@@ -20,11 +20,3 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list, watch]
-  # Leader election (required when --leader-elect=true)
-  - apiGroups: [coordination.k8s.io]
-    resources: [leases]
-    verbs: [get, list, watch, create, update, patch, delete]
-  # Kubernetes Event emission
-  - apiGroups: [""]
-    resources: [events]
-    verbs: [create, patch]

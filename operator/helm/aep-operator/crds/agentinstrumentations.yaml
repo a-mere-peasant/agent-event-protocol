@@ -128,7 +128,7 @@ spec:
                     Authorization: Bearer <token> on every event POST.
                     When absent, the sidecar connects without authentication.
                   type: object
-                  required: [key]
+                  required: [name, key]
                   properties:
                     name:
                       description: Name of the Secret in the operator namespace.

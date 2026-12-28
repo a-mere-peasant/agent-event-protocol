@@ -10,30 +10,42 @@ metadata:
     # cert-manager injects the CA bundle from the Certificate named below.
     cert-manager.io/inject-ca-from: {{ include "aep-operator.namespace" . }}/{{ include "aep-operator.fullname" . }}-serving-cert
   {{- end }}
-spec:
-  webhooks:
-    - name: mpod.aep.dev
-      admissionReviewVersions: [v1]
-      timeoutSeconds: {{ .Values.webhook.timeoutSeconds }}
-      clientConfig:
-        service:
-          name: {{ include "aep-operator.webhookServiceName" . }}
-          namespace: {{ include "aep-operator.namespace" . }}
-          path: /mutate-core-v1-pod
-      rules:
-        - apiGroups: [""]
-          apiVersions: [v1]
-          operations: [CREATE]
-          resources: [pods]
-          scope: Namespaced
-      # Ignore: pods still start if the webhook is temporarily unavailable.
-      failurePolicy: Ignore
-      sideEffects: None
-      # NOTE: objectSelector is intentionally absent — the opt-in mechanism
-      # uses the aep.dev/inject ANNOTATION, not a label. Handle() gates
-      # injection on the annotation; unannotated pods are a fast no-op.
-      {{- with .Values.webhook.namespaceSelector }}
-      namespaceSelector:
+webhooks:
+  - name: mpod.aep.dev
+    admissionReviewVersions: [v1]
+    timeoutSeconds: {{ .Values.webhook.timeoutSeconds }}
+    clientConfig:
+      {{- if and (not .Values.webhook.certManager.enabled) .Values.webhook.caBundle }}
+      caBundle: {{ .Values.webhook.caBundle | quote }}
+      {{- end }}
+      service:
+        name: {{ include "aep-operator.webhookServiceName" . }}
+        namespace: {{ include "aep-operator.namespace" . }}
+        path: /mutate-core-v1-pod
+    rules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+        scope: Namespaced
+    # Ignore: pods still start if the webhook is temporarily unavailable.
+    failurePolicy: Ignore
+    sideEffects: None
+    # NOTE: objectSelector is intentionally absent — the opt-in mechanism
+    # uses the aep.dev/inject ANNOTATION, not a label. Handle() gates
+    # injection on the annotation; unannotated pods are a fast no-op.
+    namespaceSelector:
+      {{- with .Values.webhook.namespaceSelector.matchLabels }}
+      matchLabels:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      matchExpressions:
+        {{- with .Values.webhook.namespaceSelector.matchExpressions }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-node-lease
+            - {{ include "aep-operator.namespace" . | quote }}
 {{- end }}
