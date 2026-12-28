@@ -32,6 +32,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --leader-elect={{ .Values.leaderElect }}
+            - --enable-webhook={{ .Values.webhook.enabled }}
             - --aep-server-url={{ .Values.aepServerURL }}
             - --sidecar-image={{ include "aep-operator.sidecarImage" . }}
           ports:

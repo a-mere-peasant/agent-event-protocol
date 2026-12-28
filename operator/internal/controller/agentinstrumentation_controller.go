@@ -30,6 +30,9 @@ const (
 	// SidecarAnnotation is the annotation the webhook stamps on injected pods.
 	// The controller reads it to compute status.injectedCount.
 	SidecarAnnotation = "aep.dev/injected"
+
+	// InstrumentationAnnotation records which AgentInstrumentation injected a pod.
+	InstrumentationAnnotation = "aep.dev/instrumentation"
 )
 
 // AgentInstrumentationReconciler reconciles AgentInstrumentation resources.
@@ -38,8 +41,7 @@ const (
 // +kubebuilder:rbac:groups=aep.dev,resources=agentinstrumentations/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
-// +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
+// Leader election leases live in a namespace-scoped Role/RoleBinding (not ClusterRole).
 type AgentInstrumentationReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
@@ -115,8 +117,9 @@ func (r *AgentInstrumentationReconciler) Reconcile(ctx context.Context, req ctrl
 	return ctrl.Result{RequeueAfter: requeueInterval}, nil
 }
 
-// countInjectedPods lists eligible namespaces and counts pods in them that
-// carry the aep.dev/injected=true annotation.
+// countInjectedPods lists eligible namespaces and counts active, non-terminating
+// pods in them that carry aep.dev/injected=true and are not attributed to a
+// different AgentInstrumentation.
 func (r *AgentInstrumentationReconciler) countInjectedPods(
 	ctx context.Context,
 	ainstr *aepv1alpha1.AgentInstrumentation,
@@ -146,7 +149,7 @@ func (r *AgentInstrumentationReconciler) countInjectedPods(
 		}
 	}
 
-	// ── Count injected pods across all eligible namespaces ───────────
+	// ── Count injected active pods across all eligible namespaces ────
 	var total int32
 	for i := range nsList.Items {
 		ns := nsList.Items[i].Name
@@ -159,16 +162,28 @@ func (r *AgentInstrumentationReconciler) countInjectedPods(
 			return 0, fmt.Errorf("listing pods in namespace %q: %w", ns, err)
 		}
 		for j := range podList.Items {
-			if podList.Items[j].Annotations[SidecarAnnotation] == "true" {
-				total++
+			pod := &podList.Items[j]
+			if pod.Annotations[SidecarAnnotation] != "true" {
+				continue
 			}
+			// Skip terminating and finished pods.
+			if pod.DeletionTimestamp != nil ||
+				pod.Status.Phase == corev1.PodSucceeded ||
+				pod.Status.Phase == corev1.PodFailed {
+				continue
+			}
+			// Avoid double-counting when multiple CRs match overlapping selectors.
+			if owner := pod.Annotations[InstrumentationAnnotation]; owner != "" && owner != ainstr.Name {
+				continue
+			}
+			total++
 		}
 	}
 	return total, nil
 }
 
 // setStatus updates the Ready condition and counters, then patches status via
-// the status subresource. It uses a MergeFrom patch to minimise write conflicts.
+// the status subresource. It skips no-op patches when status is already identical.
 //
 // Note: setStatus mutates ainstr.Status in place as a side effect of calling
 // apimeta.SetStatusCondition. Callers must not read ainstr.Status after this
@@ -180,6 +195,17 @@ func (r *AgentInstrumentationReconciler) setStatus(
 	reason, message string,
 	injected int32,
 ) error {
+	existing := apimeta.FindStatusCondition(ainstr.Status.Conditions, aepv1alpha1.ConditionReady)
+	if existing != nil &&
+		existing.Status == status &&
+		existing.Reason == reason &&
+		existing.Message == message &&
+		existing.ObservedGeneration == ainstr.Generation &&
+		ainstr.Status.InjectedCount == injected &&
+		ainstr.Status.ObservedGeneration == ainstr.Generation {
+		return nil
+	}
+
 	patch := client.MergeFrom(ainstr.DeepCopy())
 
 	apimeta.SetStatusCondition(&ainstr.Status.Conditions, metav1.Condition{

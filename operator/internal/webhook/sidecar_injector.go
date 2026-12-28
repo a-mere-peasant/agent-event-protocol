@@ -42,9 +42,21 @@ const (
 	// The controller reads this to compute status.injectedCount.
 	InjectedAnnotation = "aep.dev/injected"
 
+	// InstrumentationAnnotation records the name of the AgentInstrumentation
+	// that injected the sidecar so status counting avoids double-counting.
+	InstrumentationAnnotation = "aep.dev/instrumentation"
+
+	// InjectJobsAnnotation allows explicit opt-in for batch/v1 Job-owned pods,
+	// which are skipped by default because regular sidecar containers prevent
+	// Jobs from completing.
+	InjectJobsAnnotation = "aep.dev/inject-jobs"
+
 	// SidecarContainerName is the name of the injected container.
 	// Exported so tests and the controller can reference it without hardcoding.
 	SidecarContainerName = "aep-sidecar"
+
+	// defaultSidecarUID is the numeric non-root UID/GID for restricted PodSecurity.
+	defaultSidecarUID int64 = 65532
 
 	// webhookPath is the HTTP path the API server sends admission requests to.
 	webhookPath = "/mutate-core-v1-pod"
@@ -65,16 +77,29 @@ type SidecarInjector struct {
 // Handle processes a mutating admission request for a Pod.
 // It is called by the webhook server on every Pod CREATE routed to this path.
 func (s *SidecarInjector) Handle(ctx context.Context, req admission.Request) admission.Response {
-	logger := log.FromContext(ctx).WithValues(
-		"pod", req.Name,
-		"namespace", req.Namespace,
-	)
-
 	pod := &corev1.Pod{}
 	if err := s.Decoder.Decode(req, pod); err != nil {
 		return admission.Errored(http.StatusBadRequest,
 			fmt.Errorf("decoding pod: %w", err))
 	}
+
+	namespace := req.Namespace
+	if namespace == "" {
+		namespace = pod.Namespace
+	}
+	podName := req.Name
+	if podName == "" {
+		if pod.Name != "" {
+			podName = pod.Name
+		} else {
+			podName = pod.GenerateName
+		}
+	}
+
+	logger := log.FromContext(ctx).WithValues(
+		"pod", podName,
+		"namespace", namespace,
+	)
 
 	// ── Explicit opt-out: aep.dev/inject=false ───────────────────────
 	if pod.Annotations[InjectAnnotation] == "false" {
@@ -87,21 +112,27 @@ func (s *SidecarInjector) Handle(ctx context.Context, req admission.Request) adm
 		return admission.Allowed("no aep.dev/inject=true annotation")
 	}
 
-	// ── Already injected guard (e.g. webhook called twice) ───────────
-	if pod.Annotations[InjectedAnnotation] == "true" {
+	// ── Skip batch/v1 Job-owned pods unless explicitly opted in ──────
+	if isOwnedByJob(pod) && pod.Annotations[InjectJobsAnnotation] != "true" {
+		logger.V(1).Info("skipping injection: Job-owned pod (set aep.dev/inject-jobs=true to override)")
+		return admission.Allowed("skipping Job-owned pod")
+	}
+
+	// ── Already injected guard (annotation or existing container) ────
+	if pod.Annotations[InjectedAnnotation] == "true" || hasSidecarContainer(pod) {
 		logger.V(1).Info("skipping injection: already injected")
 		return admission.Allowed("sidecar already present")
 	}
 
 	// ── Find a covering AgentInstrumentation ─────────────────────────
-	ainstr, err := s.findCoveringInstrumentation(ctx, req.Namespace)
+	ainstr, err := s.findCoveringInstrumentation(ctx, namespace, pod)
 	if err != nil {
 		logger.Error(err, "looking up AgentInstrumentation")
 		return admission.Errored(http.StatusInternalServerError,
 			fmt.Errorf("looking up AgentInstrumentation: %w", err))
 	}
 	if ainstr == nil {
-		logger.V(1).Info("no enabled AgentInstrumentation covers this namespace")
+		logger.V(1).Info("no enabled AgentInstrumentation covers this pod")
 		return admission.Allowed("no covering AgentInstrumentation")
 	}
 
@@ -112,7 +143,7 @@ func (s *SidecarInjector) Handle(ctx context.Context, req admission.Request) adm
 			fmt.Errorf("marshalling original pod: %w", err))
 	}
 
-	s.inject(pod, req.Namespace, ainstr)
+	s.inject(pod, namespace, ainstr)
 
 	patched, err := json.Marshal(pod)
 	if err != nil {
@@ -128,13 +159,15 @@ func (s *SidecarInjector) Handle(ctx context.Context, req admission.Request) adm
 }
 
 // findCoveringInstrumentation returns the first enabled AgentInstrumentation
-// whose namespaceSelector covers podNamespace, or nil if none exists.
+// whose namespaceSelector covers podNamespace and whose podSelector (when set)
+// matches pod.Labels, or nil if none exists.
 //
 // Conflict resolution: when multiple resources match, alphabetical-first wins
 // (consistent with the policy documented on AgentInstrumentationSpec).
 func (s *SidecarInjector) findCoveringInstrumentation(
 	ctx context.Context,
 	podNamespace string,
+	pod *corev1.Pod,
 ) (*aepv1alpha1.AgentInstrumentation, error) {
 
 	list := &aepv1alpha1.AgentInstrumentationList{}
@@ -156,9 +189,18 @@ func (s *SidecarInjector) findCoveringInstrumentation(
 		if !ai.Spec.Enabled {
 			continue
 		}
-		if covers, err := namespaceCovered(ai, ns); err != nil {
+		nsMatch, err := namespaceCovered(ai, ns)
+		if err != nil {
 			return nil, err
-		} else if covers {
+		}
+		if !nsMatch {
+			continue
+		}
+		podMatch, err := podCovered(ai, pod)
+		if err != nil {
+			return nil, err
+		}
+		if podMatch {
 			return ai, nil
 		}
 	}
@@ -178,7 +220,60 @@ func namespaceCovered(ai *aepv1alpha1.AgentInstrumentation, ns *corev1.Namespace
 	return sel.Matches(labels.Set(ns.Labels)), nil
 }
 
-// inject appends the AEP sidecar container to pod and stamps the injected annotation.
+// podCovered reports whether ai's podSelector matches pod.Labels.
+// A nil selector matches all pods.
+func podCovered(ai *aepv1alpha1.AgentInstrumentation, pod *corev1.Pod) (bool, error) {
+	if ai.Spec.PodSelector == nil {
+		return true, nil
+	}
+	sel, err := metav1.LabelSelectorAsSelector(ai.Spec.PodSelector)
+	if err != nil {
+		return false, fmt.Errorf("invalid podSelector on %q: %w", ai.Name, err)
+	}
+	return sel.Matches(labels.Set(pod.Labels)), nil
+}
+
+func hasSidecarContainer(pod *corev1.Pod) bool {
+	for i := range pod.Spec.Containers {
+		if pod.Spec.Containers[i].Name == SidecarContainerName {
+			return true
+		}
+	}
+	for i := range pod.Spec.InitContainers {
+		if pod.Spec.InitContainers[i].Name == SidecarContainerName {
+			return true
+		}
+	}
+	return false
+}
+
+func isOwnedByJob(pod *corev1.Pod) bool {
+	for i := range pod.OwnerReferences {
+		ref := pod.OwnerReferences[i]
+		if ref.Kind == "Job" && (ref.APIVersion == "batch/v1" || ref.APIVersion == "") {
+			return true
+		}
+	}
+	return false
+}
+
+// dedupEnvVars merges env vars keeping the last entry for each duplicate Name
+// while preserving the final position order of first-seen names overridden in place.
+func dedupEnvVars(in []corev1.EnvVar) []corev1.EnvVar {
+	index := make(map[string]int, len(in))
+	out := make([]corev1.EnvVar, 0, len(in))
+	for _, ev := range in {
+		if idx, exists := index[ev.Name]; exists {
+			out[idx] = ev
+		} else {
+			index[ev.Name] = len(out)
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// inject appends the AEP sidecar container to pod and stamps the injected annotations.
 func (s *SidecarInjector) inject(
 	pod *corev1.Pod,
 	namespace string,
@@ -188,13 +283,14 @@ func (s *SidecarInjector) inject(
 		pod.Annotations = make(map[string]string)
 	}
 	pod.Annotations[InjectedAnnotation] = "true"
+	pod.Annotations[InstrumentationAnnotation] = ainstr.Name
 
 	sidecar := s.buildSidecar(namespace, ainstr)
 	pod.Spec.Containers = append(pod.Spec.Containers, sidecar)
 }
 
 // buildSidecar constructs the AEP sidecar container spec.
-// Environment variables are layered in this order (last wins):
+// Environment variables are layered in this order (last wins, deduplicated by Name):
 //  1. Operator defaults (AEP_SERVER_URL, AEP_NAMESPACE)
 //  2. Kubernetes downward API (AEP_POD_NAME, AEP_NODE_NAME, AEP_POD_UID)
 //  3. API key Secret (AEP_API_KEY, if spec.apiKeySecretRef is set)
@@ -240,12 +336,12 @@ func (s *SidecarInjector) buildSidecar(
 		})
 	}
 
-	// Per-instrumentation env overrides last — they win over defaults.
-	env = append(env, ainstr.Spec.Env...)
+	// Per-instrumentation env overrides last — deduplicate so overrides replace defaults cleanly.
+	env = dedupEnvVars(append(env, ainstr.Spec.Env...))
 
 	// Resource requirements: use per-instrumentation override or safe defaults.
 	resources := ainstr.Spec.Resources
-	if resources.Requests == nil && resources.Limits == nil {
+	if len(resources.Requests) == 0 && len(resources.Limits) == 0 {
 		resources = defaultResources()
 	}
 
@@ -259,7 +355,12 @@ func (s *SidecarInjector) buildSidecar(
 			AllowPrivilegeEscalation: boolPtr(false),
 			ReadOnlyRootFilesystem:   boolPtr(true),
 			RunAsNonRoot:             boolPtr(true),
-			Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+			RunAsUser:                int64Ptr(defaultSidecarUID),
+			RunAsGroup:               int64Ptr(defaultSidecarUID),
+			SeccompProfile: &corev1.SeccompProfile{
+				Type: corev1.SeccompProfileTypeRuntimeDefault,
+			},
+			Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 		},
 	}
 }
@@ -306,6 +407,9 @@ func sortByName(items []aepv1alpha1.AgentInstrumentation) {
 
 // boolPtr returns a pointer to the given bool value.
 func boolPtr(b bool) *bool { return &b }
+
+// int64Ptr returns a pointer to the given int64 value.
+func int64Ptr(v int64) *int64 { return &v }
 
 // SetupWithManager registers the webhook handler with the controller-runtime
 // webhook server.
