@@ -4155,6 +4155,111 @@
           }
         }
       }
+    },
+    "/guardrails/policies": {
+      "get": {
+        "summary": "List tenant guardrail policies",
+        "responses": {
+          "200": {
+            "description": "Policy list"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a guardrail policy (dlp, tool_denylist, max_cost_usd, max_loop_repeats)",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Invalid policy"
+          },
+          "429": {
+            "description": "Policy cap reached"
+          }
+        }
+      }
+    },
+    "/guardrails/policies/{id}": {
+      "get": {
+        "summary": "Fetch a guardrail policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Policy"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a guardrail policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated"
+          },
+          "400": {
+            "description": "Invalid patch"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a guardrail policy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/guardrails/evaluate": {
+      "post": {
+        "summary": "Dry-run an event against active tenant guardrail policies",
+        "responses": {
+          "200": {
+            "description": "Evaluation decision"
+          },
+          "400": {
+            "description": "Invalid body"
+          }
+        }
+      }
     }
   }
 }
