@@ -94,8 +94,12 @@ func VerifyAuditBundle(bundle map[string]any, secret string) AuditVerification {
 	contentDigestMatch := false
 	if manifestOK {
 		declaredAlg := defaultDigestAlg
-		if a, ok := manifest["content_digest_alg"].(string); ok {
-			declaredAlg = a
+		if rawAlg, exists := manifest["content_digest_alg"]; exists && rawAlg != nil {
+			if a, ok := rawAlg.(string); ok {
+				declaredAlg = a
+			} else {
+				declaredAlg = fmt.Sprintf("%v", rawAlg)
+			}
 		}
 		if !supportedDigestAlgs[declaredAlg] {
 			errs = append(errs, fmt.Sprintf("Unsupported content_digest_alg '%s'", declaredAlg))
@@ -136,9 +140,11 @@ func VerifyAuditBundle(bundle map[string]any, secret string) AuditVerification {
 
 	// --- version cross-check (the top-level copy is unsigned) ---
 	if manifestOK {
-		if topVer, ok := bundle["aep_audit_version"].(string); ok {
-			if mVer, _ := manifest["aep_audit_version"].(string); topVer != mVer {
-				errs = append(errs, fmt.Sprintf("aep_audit_version mismatch: bundle '%s' vs signed manifest '%s'", topVer, mVer))
+		if rawTopVer, exists := bundle["aep_audit_version"]; exists && rawTopVer != nil {
+			topVer, topOK := rawTopVer.(string)
+			mVer, mOK := manifest["aep_audit_version"].(string)
+			if !topOK || !mOK || topVer != mVer {
+				errs = append(errs, fmt.Sprintf("aep_audit_version mismatch: bundle '%v' vs signed manifest '%v'", rawTopVer, manifest["aep_audit_version"]))
 			}
 		}
 	}

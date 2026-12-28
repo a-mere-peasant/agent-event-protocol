@@ -25,16 +25,29 @@ func integrationServerURL() string {
 func skipIfServerUnavailable(t *testing.T, serverURL string) {
 	client := &http.Client{Timeout: 2 * time.Second}
 	resp, err := client.Get(serverURL + "/health")
-	if err != nil || resp.StatusCode != http.StatusOK {
+	if err != nil {
 		t.Skipf("AEP server at %s is not reachable, skipping integration test", serverURL)
 	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Skipf("AEP server at %s returned %d, skipping integration test", serverURL, resp.StatusCode)
+	}
+}
+
+func integrationClient(serverURL string) *Client {
+	c := NewClientWithURL(serverURL)
+	if key := os.Getenv("AEP_API_KEY"); key != "" {
+		c.SetAPIKey(key)
+	}
+	return c
 }
 
 func TestIntegrationEmitEvent(t *testing.T) {
 	serverURL := integrationServerURL()
 	skipIfServerUnavailable(t, serverURL)
 
-	client := NewClientWithURL(serverURL)
+	client := integrationClient(serverURL)
+	defer client.Close()
 	event, err := CreateEvent(
 		"agent://test",
 		EventTypeTaskCreated,
