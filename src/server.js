@@ -13,6 +13,8 @@ const { renderAuditBundlePdf } = require("./audit-pdf");
 const { summarizePolicyBlocked, toCsvAnalytics } = require("./analytics");
 const { summarizePerformance } = require("./performance");
 const { detectAnomalies } = require("./anomalies");
+const { summarizeCost } = require("./costAnalytics");
+const { detectLoops } = require("./loopDetector");
 const { validateQuerySpec, runQuery } = require("./customQuery");
 const { validateCreateWebhook, validateUpdateWebhook } = require("./webhooks");
 const { scheduleDelivery } = require("./webhookDelivery");
@@ -1085,6 +1087,115 @@ v1.get("/analytics/anomalies", requireReadAccess, validateQueryParams, async (re
     // Flatten the anomaly list: one row per anomalous trace; nested metrics/flags as JSON.
     const fields = ["trace_id", "max_score", "severity", "metrics", "flags"];
     return res.send(toCsvAnalytics(result.anomalies, fields));
+  }
+
+  res.json({ ...result, window: { since: since.value, until: until.value } });
+});
+
+/**
+ * GET /analytics/cost — LLM token & USD cost attribution analytics.
+ *
+ * Query params (all optional):
+ *   since      — ISO-8601 inclusive lower bound on event time
+ *   until      — ISO-8601 exclusive upper bound on event time
+ *   budget_usd — positive float; traces/sessions exceeding it populate budget_alerts
+ *   limit      — max entries per breakdown list (1–1000, default 50)
+ *   format     — 'json' (default) or 'csv'
+ */
+v1.get("/analytics/cost", requireReadAccess, validateQueryParams, async (req, res) => {
+  const since = parseIsoBound(req.query.since);
+  const until = parseIsoBound(req.query.until);
+  if (!since.ok || !until.ok) {
+    return res.status(400).json({
+      error: "Bad Request",
+      message: "Query parameters 'since' and 'until' must be ISO-8601 timestamps"
+    });
+  }
+
+  let budgetUsd;
+  if (req.query.budget_usd !== undefined) {
+    budgetUsd = Number(req.query.budget_usd);
+    if (!Number.isFinite(budgetUsd) || budgetUsd <= 0) {
+      return res.status(400).json({
+        error: "Bad Request",
+        message: "Query parameter 'budget_usd' must be a positive number"
+      });
+    }
+  }
+
+  const events = await db.getEventsForQuery(req.tenant_id, {
+    since: since.value,
+    until: until.value
+  });
+
+  const limit = req.query.limit !== undefined ? parseInt(req.query.limit, 10) : 50;
+  const summary = summarizeCost(events, { limit, budgetUsd });
+
+  const format = (req.query.format || "json").toLowerCase();
+  if (format !== "json" && format !== "csv") {
+    return res.status(400).json({ error: "Bad Request", message: "Query parameter 'format' must be 'json' or 'csv'" });
+  }
+  if (format === "csv") {
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="cost-${date}.csv"`);
+    const fields = ["trace_id", "cost_usd", "input_tokens", "output_tokens", "total_tokens", "event_count"];
+    return res.send(toCsvAnalytics(summary.by_trace, fields));
+  }
+
+  res.json({ ...summary, window: { since: since.value, until: until.value } });
+});
+
+/**
+ * GET /analytics/loops — runaway agent/tool loop detection.
+ *
+ * Query params (all optional):
+ *   since       — ISO-8601 inclusive lower bound on event time
+ *   until       — ISO-8601 exclusive upper bound on event time
+ *   min_repeats — integer >= 2 for consecutive streak detection (default 3)
+ *   limit       — max loops returned (1–1000, default 50)
+ *   format      — 'json' (default) or 'csv'
+ */
+v1.get("/analytics/loops", requireReadAccess, validateQueryParams, async (req, res) => {
+  const since = parseIsoBound(req.query.since);
+  const until = parseIsoBound(req.query.until);
+  if (!since.ok || !until.ok) {
+    return res.status(400).json({
+      error: "Bad Request",
+      message: "Query parameters 'since' and 'until' must be ISO-8601 timestamps"
+    });
+  }
+
+  let minRepeats;
+  if (req.query.min_repeats !== undefined) {
+    const parsed = Number(req.query.min_repeats);
+    if (!Number.isInteger(parsed) || parsed < 2) {
+      return res.status(400).json({
+        error: "Bad Request",
+        message: "Query parameter 'min_repeats' must be an integer >= 2"
+      });
+    }
+    minRepeats = parsed;
+  }
+
+  const events = await db.getEventsForQuery(req.tenant_id, {
+    since: since.value,
+    until: until.value
+  });
+
+  const limit = req.query.limit !== undefined ? parseInt(req.query.limit, 10) : 50;
+  const result = detectLoops(events, { minRepeats, limit });
+
+  const format = (req.query.format || "json").toLowerCase();
+  if (format !== "json" && format !== "csv") {
+    return res.status(400).json({ error: "Bad Request", message: "Query parameter 'format' must be 'json' or 'csv'" });
+  }
+  if (format === "csv") {
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="loops-${date}.csv"`);
+    const fields = ["session_id", "trace_id", "source", "pattern", "signature", "repeat_count", "severity", "first_seen", "last_seen"];
+    return res.send(toCsvAnalytics(result.loops, fields));
   }
 
   res.json({ ...result, window: { since: since.value, until: until.value } });

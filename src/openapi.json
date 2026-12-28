@@ -23,16 +23,46 @@
     }
   ],
   "tags": [
-    { "name": "Health", "description": "Service health check" },
-    { "name": "Ingest", "description": "Write events to the store" },
-    { "name": "Sessions", "description": "Query and export session data" },
-    { "name": "Workflows", "description": "Cross-session workflow queries" },
-    { "name": "Metrics", "description": "Aggregate counters and statistics" },
-    { "name": "Analytics", "description": "Compliance / policy-enforcement analytics" },
-    { "name": "Compliance", "description": "Framework-mapped compliance reports" },
-    { "name": "Webhooks", "description": "Register & manage outbound webhook endpoints" },
-    { "name": "Stream", "description": "Real-time Server-Sent Events feed" },
-    { "name": "Admin", "description": "API key management (requires ADMIN_TOKEN)" }
+    {
+      "name": "Health",
+      "description": "Service health check"
+    },
+    {
+      "name": "Ingest",
+      "description": "Write events to the store"
+    },
+    {
+      "name": "Sessions",
+      "description": "Query and export session data"
+    },
+    {
+      "name": "Workflows",
+      "description": "Cross-session workflow queries"
+    },
+    {
+      "name": "Metrics",
+      "description": "Aggregate counters and statistics"
+    },
+    {
+      "name": "Analytics",
+      "description": "Compliance / policy-enforcement analytics"
+    },
+    {
+      "name": "Compliance",
+      "description": "Framework-mapped compliance reports"
+    },
+    {
+      "name": "Webhooks",
+      "description": "Register & manage outbound webhook endpoints"
+    },
+    {
+      "name": "Stream",
+      "description": "Real-time Server-Sent Events feed"
+    },
+    {
+      "name": "Admin",
+      "description": "API key management (requires ADMIN_TOKEN)"
+    }
   ],
   "components": {
     "securitySchemes": {
@@ -53,20 +83,43 @@
         "type": "object",
         "description": "Workflow anomaly report (Phase 15-D). Traces are flagged by the robust modified-z (median/MAD) rule against the per-tenant cross-trace baseline.",
         "properties": {
-          "threshold": { "type": "number", "description": "The modified-z cutoff used." },
-          "trace_count": { "type": "integer", "description": "Traces evaluated in the window." },
-          "anomaly_count": { "type": "integer", "description": "Traces flagged (pre-limit)." },
+          "threshold": {
+            "type": "number",
+            "description": "The modified-z cutoff used."
+          },
+          "trace_count": {
+            "type": "integer",
+            "description": "Traces evaluated in the window."
+          },
+          "anomaly_count": {
+            "type": "integer",
+            "description": "Traces flagged (pre-limit)."
+          },
           "baselines": {
             "type": "object",
             "description": "Per-metric baseline (keys: error_rate, policy_blocked_count, latency_max_ms).",
             "additionalProperties": {
               "type": "object",
               "properties": {
-                "median": { "type": "number" },
-                "scale": { "type": "number", "description": "Robust dispersion (≈ stddev) from MAD or mean-AD." },
-                "value_threshold": { "type": "number", "nullable": true, "description": "Raw-value cutoff; null when the baseline is not stable." },
-                "sample_size": { "type": "integer" },
-                "stable": { "type": "boolean", "description": "False when too few traces or zero spread; such a metric never flags." }
+                "median": {
+                  "type": "number"
+                },
+                "scale": {
+                  "type": "number",
+                  "description": "Robust dispersion (≈ stddev) from MAD or mean-AD."
+                },
+                "value_threshold": {
+                  "type": "number",
+                  "nullable": true,
+                  "description": "Raw-value cutoff; null when the baseline is not stable."
+                },
+                "sample_size": {
+                  "type": "integer"
+                },
+                "stable": {
+                  "type": "boolean",
+                  "description": "False when too few traces or zero spread; such a metric never flags."
+                }
               }
             }
           },
@@ -76,17 +129,39 @@
             "items": {
               "type": "object",
               "properties": {
-                "trace_id": { "type": "string" },
-                "max_score": { "type": "number" },
-                "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+                "trace_id": {
+                  "type": "string"
+                },
+                "max_score": {
+                  "type": "number"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
                 "metrics": {
                   "type": "object",
                   "properties": {
-                    "event_count": { "type": "integer" },
-                    "error_count": { "type": "integer" },
-                    "error_rate": { "type": "number" },
-                    "policy_blocked_count": { "type": "integer" },
-                    "latency_max_ms": { "type": "integer" }
+                    "event_count": {
+                      "type": "integer"
+                    },
+                    "error_count": {
+                      "type": "integer"
+                    },
+                    "error_rate": {
+                      "type": "number"
+                    },
+                    "policy_blocked_count": {
+                      "type": "integer"
+                    },
+                    "latency_max_ms": {
+                      "type": "integer"
+                    }
                   }
                 },
                 "flags": {
@@ -94,24 +169,59 @@
                   "items": {
                     "type": "object",
                     "properties": {
-                      "metric": { "type": "string", "enum": ["error_rate", "policy_blocked_count", "latency_max_ms"] },
-                      "value": { "type": "number" },
-                      "baseline_median": { "type": "number" },
-                      "value_threshold": { "type": "number" },
-                      "score": { "type": "number", "description": "Robust modified-z for this metric." },
-                      "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] }
+                      "metric": {
+                        "type": "string",
+                        "enum": [
+                          "error_rate",
+                          "policy_blocked_count",
+                          "latency_max_ms"
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "baseline_median": {
+                        "type": "number"
+                      },
+                      "value_threshold": {
+                        "type": "number"
+                      },
+                      "score": {
+                        "type": "number",
+                        "description": "Robust modified-z for this metric."
+                      },
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "critical",
+                          "high",
+                          "medium",
+                          "low"
+                        ]
+                      }
                     }
                   }
                 }
               }
             }
           },
-          "generated_at": { "type": "string", "format": "date-time" },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
           "window": {
             "type": "object",
             "properties": {
-              "since": { "type": "string", "format": "date-time", "nullable": true },
-              "until": { "type": "string", "format": "date-time", "nullable": true }
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
             }
           }
         }
@@ -120,23 +230,54 @@
         "type": "object",
         "description": "Event-level causation graph spanning all sessions of a trace (Phase 15-C).",
         "properties": {
-          "trace_id": { "type": "string", "nullable": true },
-          "session_count": { "type": "integer" },
-          "event_count": { "type": "integer" },
-          "edge_count": { "type": "integer", "description": "Causation edges where both endpoints are in the graph." },
-          "cross_session_edge_count": { "type": "integer", "description": "Of those, the edges whose two events belong to different sessions." },
+          "trace_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "session_count": {
+            "type": "integer"
+          },
+          "event_count": {
+            "type": "integer"
+          },
+          "edge_count": {
+            "type": "integer",
+            "description": "Causation edges where both endpoints are in the graph."
+          },
+          "cross_session_edge_count": {
+            "type": "integer",
+            "description": "Of those, the edges whose two events belong to different sessions."
+          },
           "sessions": {
             "type": "array",
             "description": "Per-session summary, ordered by first event time.",
             "items": {
               "type": "object",
               "properties": {
-                "session_id": { "type": "string", "nullable": true },
-                "agent_role": { "type": "string", "nullable": true },
-                "source": { "type": "string", "nullable": true },
-                "parent_session_id": { "type": "string", "nullable": true },
-                "event_count": { "type": "integer" },
-                "first_time": { "type": "string", "format": "date-time", "nullable": true }
+                "session_id": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "agent_role": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "source": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "parent_session_id": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "event_count": {
+                  "type": "integer"
+                },
+                "first_time": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                }
               }
             }
           },
@@ -146,14 +287,35 @@
             "items": {
               "type": "object",
               "properties": {
-                "id": { "type": "string" },
-                "type": { "type": "string" },
-                "time": { "type": "string", "format": "date-time" },
-                "session_id": { "type": "string", "nullable": true },
-                "source": { "type": "string", "nullable": true },
-                "agent_role": { "type": "string", "nullable": true },
-                "causation_id": { "type": "string", "nullable": true },
-                "payload": { "type": "object" }
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "session_id": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "source": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "agent_role": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "causation_id": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "payload": {
+                  "type": "object"
+                }
               }
             }
           },
@@ -162,14 +324,31 @@
             "items": {
               "type": "object",
               "properties": {
-                "from": { "type": "string", "description": "causation parent event id" },
-                "to": { "type": "string", "description": "caused event id" },
-                "cross_session": { "type": "boolean" }
+                "from": {
+                  "type": "string",
+                  "description": "causation parent event id"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "caused event id"
+                },
+                "cross_session": {
+                  "type": "boolean"
+                }
               }
             }
           },
-          "root_ids": { "type": "array", "items": { "type": "string" }, "description": "Events with no in-graph causation parent." },
-          "generated_at": { "type": "string", "format": "date-time" }
+          "root_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Events with no in-graph causation parent."
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "QuerySpec": {
@@ -182,169 +361,449 @@
             "maxItems": 25,
             "items": {
               "type": "object",
-              "required": ["field", "op"],
+              "required": [
+                "field",
+                "op"
+              ],
               "properties": {
-                "field": { "type": "string", "description": "A whitelisted field reference." },
-                "op": { "type": "string", "enum": ["eq", "ne", "in", "nin", "exists", "not_exists", "prefix", "contains", "gt", "gte", "lt", "lte"] },
-                "value": { "description": "Scalar for most ops; an array for `in`/`nin`; omitted for `exists`/`not_exists`." }
+                "field": {
+                  "type": "string",
+                  "description": "A whitelisted field reference."
+                },
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "eq",
+                    "ne",
+                    "in",
+                    "nin",
+                    "exists",
+                    "not_exists",
+                    "prefix",
+                    "contains",
+                    "gt",
+                    "gte",
+                    "lt",
+                    "lte"
+                  ]
+                },
+                "value": {
+                  "description": "Scalar for most ops; an array for `in`/`nin`; omitted for `exists`/`not_exists`."
+                }
               }
             }
           },
-          "group_by": { "type": "array", "maxItems": 5, "items": { "type": "string" }, "description": "Field references to group by." },
-          "time_bucket": { "type": "string", "enum": ["hour", "day", "month"], "description": "Optional extra group dimension bucketing event time (`_bucket`)." },
+          "group_by": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string"
+            },
+            "description": "Field references to group by."
+          },
+          "time_bucket": {
+            "type": "string",
+            "enum": [
+              "hour",
+              "day",
+              "month"
+            ],
+            "description": "Optional extra group dimension bucketing event time (`_bucket`)."
+          },
           "aggregations": {
             "type": "array",
             "maxItems": 10,
             "description": "A `count` is always included. `count_distinct` requires a `field`.",
-            "items": { "type": "object", "properties": { "op": { "type": "string", "enum": ["count", "count_distinct"] }, "field": { "type": "string" } } }
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "count",
+                    "count_distinct"
+                  ]
+                },
+                "field": {
+                  "type": "string"
+                }
+              }
+            }
           },
-          "since": { "type": "string", "format": "date-time", "description": "Inclusive lower bound on event time." },
-          "until": { "type": "string", "format": "date-time", "description": "Exclusive upper bound on event time." },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100, "description": "Max result rows (groups)." }
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Inclusive lower bound on event time."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Exclusive upper bound on event time."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Max result rows (groups)."
+          }
         }
       },
       "QueryResult": {
         "type": "object",
         "properties": {
-          "total_matched": { "type": "integer", "description": "Events matching the filters + window." },
+          "total_matched": {
+            "type": "integer",
+            "description": "Events matching the filters + window."
+          },
           "rows": {
             "type": "array",
             "description": "One row per group, ranked by count descending then group-key ascending.",
             "items": {
               "type": "object",
               "properties": {
-                "group": { "type": "object", "description": "Resolved group_by field values (plus `_bucket` when time_bucket is set)." },
-                "count": { "type": "integer" },
-                "distinct": { "type": "object", "description": "Per count_distinct field, the number of distinct values in the group.", "additionalProperties": { "type": "integer" } }
+                "group": {
+                  "type": "object",
+                  "description": "Resolved group_by field values (plus `_bucket` when time_bucket is set)."
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "distinct": {
+                  "type": "object",
+                  "description": "Per count_distinct field, the number of distinct values in the group.",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
               }
             }
           },
-          "group_by": { "type": "array", "items": { "type": "string" } },
-          "time_bucket": { "type": "string", "nullable": true },
-          "aggregations": { "type": "array", "items": { "type": "string" } },
-          "truncated": { "type": "boolean", "description": "True when more groups existed than `limit`." },
-          "generated_at": { "type": "string", "format": "date-time" }
+          "group_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "time_bucket": {
+            "type": "string",
+            "nullable": true
+          },
+          "aggregations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more groups existed than `limit`."
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "SavedQuery": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "example": "sq_…" },
-          "tenant_id": { "type": "string" },
-          "name": { "type": "string" },
-          "spec": { "$ref": "#/components/schemas/QuerySpec" },
-          "created_at": { "type": "string", "format": "date-time" },
-          "updated_at": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "example": "sq_…"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/QuerySpec"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "Webhook": {
         "type": "object",
         "description": "A registered outbound webhook endpoint (tenant-scoped).",
         "properties": {
-          "id": { "type": "string", "example": "wh_…" },
-          "tenant_id": { "type": "string" },
-          "target_url": { "type": "string", "format": "uri", "description": "Delivery target (http/https; SSRF-guarded — private/loopback/link-local hosts are rejected)." },
+          "id": {
+            "type": "string",
+            "example": "wh_…"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "target_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Delivery target (http/https; SSRF-guarded — private/loopback/link-local hosts are rejected)."
+          },
           "event_types": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "description": "Event-type filter: [\"*\"] for all events, or a subset of the core event types.",
-            "example": ["error.raised", "task.failed"]
+            "example": [
+              "error.raised",
+              "task.failed"
+            ]
           },
-          "enabled": { "type": "boolean", "description": "A disabled webhook is retained but receives no deliveries." },
-          "created_at": { "type": "string", "format": "date-time" },
-          "updated_at": { "type": "string", "format": "date-time" }
+          "enabled": {
+            "type": "boolean",
+            "description": "A disabled webhook is retained but receives no deliveries."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "WebhookDelivery": {
         "type": "object",
         "description": "One (event → webhook) delivery attempt set, with its terminal outcome.",
         "properties": {
-          "id": { "type": "string", "example": "wd_…" },
-          "webhook_id": { "type": "string" },
-          "tenant_id": { "type": "string" },
-          "event_id": { "type": "string" },
-          "event_type": { "type": "string" },
-          "status": { "type": "string", "enum": ["pending", "success", "failed"] },
-          "attempts": { "type": "integer", "description": "Number of HTTP attempts made (1 + retries)." },
-          "last_status_code": { "type": "integer", "nullable": true, "description": "Last HTTP status (null on network error / timeout / SSRF rejection)." },
-          "last_error": { "type": "string", "nullable": true, "description": "Short diagnostic for the last failure (null on success)." },
-          "created_at": { "type": "string", "format": "date-time" },
-          "updated_at": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "example": "wd_…"
+          },
+          "webhook_id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "success",
+              "failed"
+            ]
+          },
+          "attempts": {
+            "type": "integer",
+            "description": "Number of HTTP attempts made (1 + retries)."
+          },
+          "last_status_code": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Last HTTP status (null on network error / timeout / SSRF rejection)."
+          },
+          "last_error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Short diagnostic for the last failure (null on success)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "LatencyStats": {
         "type": "object",
         "description": "Latency percentile statistics over a set of operation durations (milliseconds). Percentiles use the nearest-rank method, so each is an actually-observed sample.",
         "properties": {
-          "count": { "type": "integer", "description": "Number of operations in the group" },
-          "p50": { "type": "integer", "description": "Median duration (ms)" },
-          "p95": { "type": "integer", "description": "95th-percentile duration (ms)" },
-          "p99": { "type": "integer", "description": "99th-percentile duration (ms)" },
-          "min": { "type": "integer", "description": "Fastest duration (ms)" },
-          "max": { "type": "integer", "description": "Slowest duration (ms)" },
-          "mean": { "type": "integer", "description": "Mean duration (ms), rounded" }
+          "count": {
+            "type": "integer",
+            "description": "Number of operations in the group"
+          },
+          "p50": {
+            "type": "integer",
+            "description": "Median duration (ms)"
+          },
+          "p95": {
+            "type": "integer",
+            "description": "95th-percentile duration (ms)"
+          },
+          "p99": {
+            "type": "integer",
+            "description": "99th-percentile duration (ms)"
+          },
+          "min": {
+            "type": "integer",
+            "description": "Fastest duration (ms)"
+          },
+          "max": {
+            "type": "integer",
+            "description": "Slowest duration (ms)"
+          },
+          "mean": {
+            "type": "integer",
+            "description": "Mean duration (ms), rounded"
+          }
         }
       },
       "LatencyGroup": {
         "allOf": [
-          { "type": "object", "properties": { "key": { "type": "string", "description": "The group key (tool name / source / session / operation type)" } } },
-          { "$ref": "#/components/schemas/LatencyStats" }
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The group key (tool name / source / session / operation type)"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/LatencyStats"
+          }
         ]
       },
       "AuditBundle": {
         "type": "object",
         "description": "Tamper-evident, HMAC-signed audit bundle (Phase 14). Verify offline with the `aep audit verify` CLI or the SDK verifier.",
-        "required": ["aep_audit_version", "manifest", "events", "signature"],
+        "required": [
+          "aep_audit_version",
+          "manifest",
+          "events",
+          "signature"
+        ],
         "properties": {
-          "aep_audit_version": { "type": "string", "example": "0.1.0" },
+          "aep_audit_version": {
+            "type": "string",
+            "example": "0.1.0"
+          },
           "manifest": {
             "type": "object",
             "description": "Signed manifest. content_digest covers the ordered events; the signature covers the manifest (and thus, transitively, the events).",
-            "required": ["aep_audit_version", "scope", "tenant_id", "event_count", "time_range", "content_digest", "content_digest_alg", "exported_at", "per_event_signatures"],
+            "required": [
+              "aep_audit_version",
+              "scope",
+              "tenant_id",
+              "event_count",
+              "time_range",
+              "content_digest",
+              "content_digest_alg",
+              "exported_at",
+              "per_event_signatures"
+            ],
             "properties": {
-              "aep_audit_version": { "type": "string" },
+              "aep_audit_version": {
+                "type": "string"
+              },
               "scope": {
                 "type": "object",
                 "properties": {
-                  "session_id": { "type": "string" },
-                  "trace_id": { "type": "string" }
+                  "session_id": {
+                    "type": "string"
+                  },
+                  "trace_id": {
+                    "type": "string"
+                  }
                 }
               },
-              "tenant_id": { "type": ["string", "null"] },
-              "event_count": { "type": "integer" },
+              "tenant_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "event_count": {
+                "type": "integer"
+              },
               "time_range": {
                 "type": "object",
                 "properties": {
-                  "first": { "type": ["string", "null"] },
-                  "last": { "type": ["string", "null"] }
+                  "first": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "last": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               },
-              "content_digest": { "type": "string" },
-              "content_digest_alg": { "type": "string", "example": "sha256" },
-              "exported_at": { "type": "string", "format": "date-time" },
+              "content_digest": {
+                "type": "string"
+              },
+              "content_digest_alg": {
+                "type": "string",
+                "example": "sha256"
+              },
+              "exported_at": {
+                "type": "string",
+                "format": "date-time"
+              },
               "per_event_signatures": {
                 "type": "object",
                 "properties": {
-                  "present": { "type": "integer" },
-                  "total": { "type": "integer" }
+                  "present": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  }
                 }
               }
             }
           },
-          "events": { "type": "array", "items": { "$ref": "#/components/schemas/AepEnvelope" } },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AepEnvelope"
+            }
+          },
           "signature": {
             "type": "object",
-            "required": ["alg", "value"],
+            "required": [
+              "alg",
+              "value"
+            ],
             "properties": {
-              "alg": { "type": "string", "example": "hmac-sha256" },
-              "value": { "type": "string", "description": "base64 HMAC-SHA256 over the canonical manifest" }
+              "alg": {
+                "type": "string",
+                "example": "hmac-sha256"
+              },
+              "value": {
+                "type": "string",
+                "description": "base64 HMAC-SHA256 over the canonical manifest"
+              }
             }
           }
         }
       },
       "AepEnvelope": {
         "type": "object",
-        "required": ["specversion", "id", "time", "source", "type", "session_id", "trace_id", "payload"],
+        "required": [
+          "specversion",
+          "id",
+          "time",
+          "source",
+          "type",
+          "session_id",
+          "trace_id",
+          "payload"
+        ],
         "properties": {
           "specversion": {
             "type": "string",
@@ -402,7 +861,11 @@
           },
           "agent_role": {
             "type": "string",
-            "enum": ["orchestrator", "subagent", "standalone"],
+            "enum": [
+              "orchestrator",
+              "subagent",
+              "standalone"
+            ],
             "description": "Role of the agent in the execution hierarchy.",
             "example": "orchestrator"
           },
@@ -442,15 +905,22 @@
           },
           "labels": {
             "type": "object",
-            "additionalProperties": { "type": "string" },
+            "additionalProperties": {
+              "type": "string"
+            },
             "description": "Arbitrary string key/value pairs for filtering and routing.",
-            "example": { "env": "production", "tier": "episodic" }
+            "example": {
+              "env": "production",
+              "tier": "episodic"
+            }
           },
           "extensions": {
             "type": "object",
             "additionalProperties": true,
             "description": "Extension fields beyond the core envelope.",
-            "example": { "custom_field": "value" }
+            "example": {
+              "custom_field": "value"
+            }
           },
           "payload": {
             "type": "object",
@@ -467,83 +937,227 @@
       },
       "IngestResponse": {
         "type": "object",
-        "required": ["accepted", "duplicate", "id"],
+        "required": [
+          "accepted",
+          "duplicate",
+          "id"
+        ],
         "properties": {
-          "accepted": { "type": "boolean", "example": true },
-          "duplicate": { "type": "boolean", "example": false },
-          "id": { "type": "string", "example": "evt_3f8a9b2c1d4e5f6a7b8c9d0e1f2a3b4c" }
+          "accepted": {
+            "type": "boolean",
+            "example": true
+          },
+          "duplicate": {
+            "type": "boolean",
+            "example": false
+          },
+          "id": {
+            "type": "string",
+            "example": "evt_3f8a9b2c1d4e5f6a7b8c9d0e1f2a3b4c"
+          }
         }
       },
       "ValidationError": {
         "type": "object",
-        "required": ["accepted", "error", "message", "errors"],
+        "required": [
+          "accepted",
+          "error",
+          "message",
+          "errors"
+        ],
         "properties": {
-          "accepted": { "type": "boolean", "example": false },
-          "error": { "type": "string", "example": "Validation Error" },
-          "message": { "type": "string", "example": "Schema validation failed (2 errors)" },
+          "accepted": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "example": "Validation Error"
+          },
+          "message": {
+            "type": "string",
+            "example": "Schema validation failed (2 errors)"
+          },
           "errors": {
             "type": "array",
-            "items": { "type": "string" },
-            "example": ["/ must have required property 'session_id'"]
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "/ must have required property 'session_id'"
+            ]
           }
         }
       },
       "SessionMeta": {
         "type": "object",
         "properties": {
-          "session_id": { "type": "string" },
-          "trace_id": { "type": "string" },
-          "parent_session_id": { "type": "string", "nullable": true },
-          "agent_role": { "type": "string" },
-          "event_count": { "type": "integer" },
-          "first_event_at": { "type": "string", "format": "date-time" },
-          "last_event_at": { "type": "string", "format": "date-time" }
+          "session_id": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "parent_session_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "agent_role": {
+            "type": "string"
+          },
+          "event_count": {
+            "type": "integer"
+          },
+          "first_event_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_event_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "ApiKeyRecord": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "keyPrefix": { "type": "string", "example": "aep_3f8a9b" },
-          "tenantId": { "type": "string" },
-          "projectId": { "type": "string", "example": "default" },
-          "label": { "type": "string" },
-          "scopes": { "type": "array", "items": { "type": "string" } },
-          "createdAt": { "type": "string", "format": "date-time" },
-          "revokedAt": { "type": "string", "format": "date-time", "nullable": true },
-          "active": { "type": "boolean" }
+          "id": {
+            "type": "string"
+          },
+          "keyPrefix": {
+            "type": "string",
+            "example": "aep_3f8a9b"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "example": "default"
+          },
+          "label": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          }
         }
       },
       "Project": {
         "type": "object",
         "properties": {
-          "id": { "type": "string", "example": "default" },
-          "name": { "type": "string", "example": "Default Project" },
-          "tenantId": { "type": "string" },
-          "tier": { "type": "string", "enum": ["free", "team", "enterprise"] },
-          "eventQuota": { "type": ["integer", "null"], "description": "Max accepted events; null = unlimited" },
-          "retentionDays": { "type": ["integer", "null"], "description": "Retention policy in days; null = unlimited" },
-          "region": { "type": ["string", "null"], "enum": ["EU", "US", "APAC", "global", null], "description": "Declared data-residency region; null = unspecified (Phase 14 PR-G)" },
-          "regionEnforced": { "type": "boolean", "description": "Whether this deployment's DATA_RESIDENCY_REGION satisfies the project's declared region (false = data not physically in the required region; AEP does not route storage by region)" },
-          "createdAt": { "type": "string", "format": "date-time" },
-          "usage": { "type": "integer", "description": "Current accepted-event count for the project's tenant (list/get only)" }
+          "id": {
+            "type": "string",
+            "example": "default"
+          },
+          "name": {
+            "type": "string",
+            "example": "Default Project"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "free",
+              "team",
+              "enterprise"
+            ]
+          },
+          "eventQuota": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Max accepted events; null = unlimited"
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Retention policy in days; null = unlimited"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "EU",
+              "US",
+              "APAC",
+              "global",
+              null
+            ],
+            "description": "Declared data-residency region; null = unspecified (Phase 14 PR-G)"
+          },
+          "regionEnforced": {
+            "type": "boolean",
+            "description": "Whether this deployment's DATA_RESIDENCY_REGION satisfies the project's declared region (false = data not physically in the required region; AEP does not route storage by region)"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usage": {
+            "type": "integer",
+            "description": "Current accepted-event count for the project's tenant (list/get only)"
+          }
         }
       },
       "ErrorResponse": {
         "type": "object",
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "properties": {
-          "error": { "type": "string" }
+          "error": {
+            "type": "string"
+          }
         }
       },
       "SignatureError": {
         "type": "object",
-        "required": ["accepted", "error", "message", "detail"],
+        "required": [
+          "accepted",
+          "error",
+          "message",
+          "detail"
+        ],
         "properties": {
-          "accepted": { "type": "boolean", "example": false },
-          "error": { "type": "string", "example": "Signature verification failed" },
-          "message": { "type": "string", "example": "Signature must use v2 canonical form. Upgrade your AEP SDK." },
-          "detail": { "type": "string", "description": "Kept for backward compatibility; identical to message" }
+          "accepted": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "example": "Signature verification failed"
+          },
+          "message": {
+            "type": "string",
+            "example": "Signature must use v2 canonical form. Upgrade your AEP SDK."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Kept for backward compatibility; identical to message"
+          }
         }
       }
     },
@@ -552,7 +1166,9 @@
         "description": "Missing or invalid API key",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
           }
         }
       },
@@ -560,7 +1176,9 @@
         "description": "API key lacks the required scope",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
           }
         }
       },
@@ -568,7 +1186,9 @@
         "description": "Resource not found",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
           }
         }
       }
@@ -583,7 +1203,9 @@
         }
       ],
       "get": {
-        "tags": ["Health"],
+        "tags": [
+          "Health"
+        ],
         "summary": "Service health check (not available under /v1)",
         "operationId": "getHealth",
         "responses": {
@@ -594,9 +1216,18 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ok": { "type": "boolean", "example": true },
-                    "service": { "type": "string", "example": "aep-ingest" },
-                    "version": { "type": "string", "example": "0.1.0" }
+                    "ok": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "service": {
+                      "type": "string",
+                      "example": "aep-ingest"
+                    },
+                    "version": {
+                      "type": "string",
+                      "example": "0.1.0"
+                    }
                   }
                 }
               }
@@ -607,16 +1238,24 @@
     },
     "/events": {
       "post": {
-        "tags": ["Ingest"],
+        "tags": [
+          "Ingest"
+        ],
         "summary": "Ingest a single event",
         "operationId": "ingestEvent",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "description": "Accepts a single AEP envelope, validates it against the schema and registered event types, and persists it. Duplicate `id` values are silently accepted and flagged as `duplicate: true`.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/AepEnvelope" },
+              "schema": {
+                "$ref": "#/components/schemas/AepEnvelope"
+              },
               "example": {
                 "specversion": "0.2.0",
                 "id": "evt_3f8a9b2c",
@@ -625,25 +1264,31 @@
                 "type": "task.created",
                 "session_id": "ses_abc123",
                 "trace_id": "trc_xyz789",
-                "payload": { "task": "Summarise the report" }
+                "payload": {
+                  "task": "Summarise the report"
+                }
               }
             }
           }
         },
         "responses": {
-          "202": {
-            "description": "Event accepted and persisted",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/IngestResponse" }
-              }
-            }
-          },
           "200": {
             "description": "Duplicate event — already ingested, accepted idempotently",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/IngestResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Event accepted and persisted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
               }
             }
           },
@@ -651,7 +1296,9 @@
             "description": "Event failed schema or type validation",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ValidationError" }
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
               }
             }
           },
@@ -661,14 +1308,20 @@
               "application/json": {
                 "schema": {
                   "oneOf": [
-                    { "$ref": "#/components/schemas/ErrorResponse" },
-                    { "$ref": "#/components/schemas/SignatureError" }
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SignatureError"
+                    }
                   ]
                 }
               }
             }
           },
-          "403": { "$ref": "#/components/responses/Forbidden" },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "429": {
             "description": "Rate limit hit, or the key's project has reached its event quota. The `Retry-After` header indicates when to retry.",
             "content": {
@@ -676,11 +1329,24 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "accepted": { "type": "boolean", "example": false },
-                    "error":    { "type": "string" },
-                    "quota":    { "type": "integer", "description": "The project's event quota (quota responses only)" },
-                    "usage":    { "type": "integer", "description": "Current accepted-event count (quota responses only)" },
-                    "project":  { "type": "string" }
+                    "accepted": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "quota": {
+                      "type": "integer",
+                      "description": "The project's event quota (quota responses only)"
+                    },
+                    "usage": {
+                      "type": "integer",
+                      "description": "Current accepted-event count (quota responses only)"
+                    },
+                    "project": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -691,10 +1357,16 @@
     },
     "/sessions": {
       "get": {
-        "tags": ["Sessions"],
+        "tags": [
+          "Sessions"
+        ],
         "summary": "List all sessions",
         "operationId": "listSessions",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "description": "Returns all sessions for the authenticated tenant, ordered by most-recently-updated first.",
         "responses": {
           "200": {
@@ -706,37 +1378,51 @@
                   "properties": {
                     "sessions": {
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/SessionMeta" }
+                      "items": {
+                        "$ref": "#/components/schemas/SessionMeta"
+                      }
                     }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/sessions/{sessionId}/events": {
       "get": {
-        "tags": ["Sessions"],
+        "tags": [
+          "Sessions"
+        ],
         "summary": "Get events for a session",
         "operationId": "getSessionEvents",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "description": "Returns the ordered event timeline for a session, optionally filtered by type, agent role, or full-text search.",
         "parameters": [
           {
             "name": "sessionId",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "example": "ses_abc123"
           },
           {
             "name": "type",
             "in": "query",
             "description": "Filter to a specific event type (e.g. `tool.called`)",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "role",
@@ -744,14 +1430,20 @@
             "description": "Filter to a specific agent role",
             "schema": {
               "type": "string",
-              "enum": ["orchestrator", "subagent", "standalone"]
+              "enum": [
+                "orchestrator",
+                "subagent",
+                "standalone"
+              ]
             }
           },
           {
             "name": "q",
             "in": "query",
             "description": "Full-text search string matched against the raw event JSON",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -762,32 +1454,46 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "session_id": { "type": "string" },
+                    "session_id": {
+                      "type": "string"
+                    },
                     "events": {
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/AepEnvelope" }
+                      "items": {
+                        "$ref": "#/components/schemas/AepEnvelope"
+                      }
                     }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/sessions/{sessionId}/tree": {
       "get": {
-        "tags": ["Sessions"],
+        "tags": [
+          "Sessions"
+        ],
         "summary": "Get session and all descendant sessions as a tree",
         "operationId": "getSessionTree",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "sessionId",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -798,7 +1504,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "session_id": { "type": "string" },
+                    "session_id": {
+                      "type": "string"
+                    },
                     "children": {
                       "type": "array",
                       "description": "Recursively nested child sessions"
@@ -808,35 +1516,56 @@
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/sessions/{sessionId}/export": {
       "get": {
-        "tags": ["Sessions"],
+        "tags": [
+          "Sessions"
+        ],
         "summary": "Export session events as JSON or CSV",
         "operationId": "exportSessionEvents",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "sessionId",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "format",
             "in": "query",
             "description": "Export format — `json` (default) or `csv`",
-            "schema": { "type": "string", "enum": ["json", "csv"], "default": "json" }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
           },
           {
             "name": "type",
             "in": "query",
             "description": "Optional event-type filter",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "role",
@@ -844,14 +1573,20 @@
             "description": "Optional agent-role filter",
             "schema": {
               "type": "string",
-              "enum": ["orchestrator", "subagent", "standalone"]
+              "enum": [
+                "orchestrator",
+                "subagent",
+                "standalone"
+              ]
             }
           },
           {
             "name": "q",
             "in": "query",
             "description": "Optional full-text search filter",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -862,39 +1597,65 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "session_id": { "type": "string" },
-                    "events": { "type": "array", "items": { "$ref": "#/components/schemas/AepEnvelope" } }
+                    "session_id": {
+                      "type": "string"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AepEnvelope"
+                      }
+                    }
                   }
                 }
               },
               "text/csv": {
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/sessions/{sessionId}/audit-bundle": {
       "get": {
-        "tags": ["Sessions"],
+        "tags": [
+          "Sessions"
+        ],
         "summary": "Build a signed, tamper-evident audit bundle for a session",
         "description": "Returns an HMAC-signed audit bundle of the session's events (Phase 14). Requires AUDIT_SIGNING_SECRET to be configured server-side; returns 503 if it is not.",
         "operationId": "getSessionAuditBundle",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "sessionId",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "format",
             "in": "query",
             "description": "Response format — `json` (default, the verifiable bundle) or `pdf` (a human-readable report rendering; the JSON bundle remains the tamper-evident artifact). Unrecognized values return JSON.",
-            "schema": { "type": "string", "enum": ["json", "pdf"], "default": "json" }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "pdf"
+              ],
+              "default": "json"
+            }
           }
         ],
         "responses": {
@@ -902,38 +1663,64 @@
             "description": "Signed audit bundle (JSON) or its PDF report rendering, per `format`",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AuditBundle" }
+                "schema": {
+                  "$ref": "#/components/schemas/AuditBundle"
+                }
               },
               "application/pdf": {
-                "schema": { "type": "string", "format": "binary" }
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "503": { "description": "Audit export not configured (AUDIT_SIGNING_SECRET unset)" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "description": "Audit export not configured (AUDIT_SIGNING_SECRET unset)"
+          }
         }
       }
     },
     "/workflows": {
       "get": {
-        "tags": ["Workflows"],
+        "tags": [
+          "Workflows"
+        ],
         "summary": "List workflows (paginated)",
         "description": "Returns a paginated list of unique trace_ids for the authenticated tenant, ordered by most-recently-updated first. Each entry includes the session count and last-active timestamp. Use `next_cursor` for subsequent pages.",
         "operationId": "listWorkflows",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "limit",
             "in": "query",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 50 },
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50
+            },
             "description": "Maximum workflows per page"
           },
           {
             "name": "cursor",
             "in": "query",
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "description": "Opaque pagination cursor from a previous response"
           }
         ],
@@ -950,37 +1737,66 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "trace_id":      { "type": "string" },
-                          "session_count": { "type": "integer" },
-                          "last_active":   { "type": "string", "format": "date-time" }
+                          "trace_id": {
+                            "type": "string"
+                          },
+                          "session_count": {
+                            "type": "integer"
+                          },
+                          "last_active": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
                         },
-                        "required": ["trace_id", "session_count", "last_active"]
+                        "required": [
+                          "trace_id",
+                          "session_count",
+                          "last_active"
+                        ]
                       }
                     },
-                    "next_cursor": { "type": "string", "nullable": true }
+                    "next_cursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
                   },
-                  "required": ["workflows", "next_cursor"]
+                  "required": [
+                    "workflows",
+                    "next_cursor"
+                  ]
                 }
               }
             }
           },
-          "400": { "description": "Invalid query parameter (limit outside 1–500 or malformed cursor)" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "400": {
+            "description": "Invalid query parameter (limit outside 1–500 or malformed cursor)"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/workflows/{traceId}": {
       "get": {
-        "tags": ["Workflows"],
+        "tags": [
+          "Workflows"
+        ],
         "summary": "Get all sessions sharing a trace_id as a workflow tree",
         "operationId": "getWorkflow",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "traceId",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "example": "trc_xyz789"
           }
         ],
@@ -992,59 +1808,108 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "trace_id": { "type": "string" },
-                    "session_count": { "type": "integer" },
-                    "tree": { "type": "array" }
+                    "trace_id": {
+                      "type": "string"
+                    },
+                    "session_count": {
+                      "type": "integer"
+                    },
+                    "tree": {
+                      "type": "array"
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/workflows/{traceId}/graph": {
       "get": {
-        "tags": ["Workflows"],
+        "tags": [
+          "Workflows"
+        ],
         "summary": "Cross-session causation graph for a trace",
         "description": "Assembles the event-level causation graph spanning every session of a trace: nodes (projected events), causation edges classified as intra- vs cross-session, the per-session summary, and the root events. Read- + tenant-scoped; 404 if the trace has no sessions for the tenant (same as the workflow tree). Powers the dashboard's interactive cross-session DAG.",
         "operationId": "getWorkflowGraph",
-        "security": [{ "ApiKeyAuth": [] }],
-        "parameters": [
-          { "name": "traceId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "trc_xyz789" }
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
         ],
-        "responses": {
-          "200": {
-            "description": "The cross-session causation graph",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkflowGraph" } } }
-          },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
-        }
-      }
-    },
-    "/workflows/{traceId}/audit-bundle": {
-      "get": {
-        "tags": ["Workflows"],
-        "summary": "Build a signed, tamper-evident audit bundle for a whole trace",
-        "description": "Returns an HMAC-signed audit bundle of all events across every session sharing the trace_id (Phase 14). Requires AUDIT_SIGNING_SECRET to be configured server-side; returns 503 if it is not.",
-        "operationId": "getWorkflowAuditBundle",
-        "security": [{ "ApiKeyAuth": [] }],
         "parameters": [
           {
             "name": "traceId",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
+            "example": "trc_xyz789"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cross-session causation graph",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowGraph"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/workflows/{traceId}/audit-bundle": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Build a signed, tamper-evident audit bundle for a whole trace",
+        "description": "Returns an HMAC-signed audit bundle of all events across every session sharing the trace_id (Phase 14). Requires AUDIT_SIGNING_SECRET to be configured server-side; returns 503 if it is not.",
+        "operationId": "getWorkflowAuditBundle",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "traceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
             "example": "trc_xyz789"
           },
           {
             "name": "format",
             "in": "query",
             "description": "Response format — `json` (default, the verifiable bundle) or `pdf` (a human-readable report rendering; the JSON bundle remains the tamper-evident artifact). Unrecognized values return JSON.",
-            "schema": { "type": "string", "enum": ["json", "pdf"], "default": "json" }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "pdf"
+              ],
+              "default": "json"
+            }
           }
         ],
         "responses": {
@@ -1052,39 +1917,64 @@
             "description": "Signed audit bundle (JSON) or its PDF report rendering, per `format`",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AuditBundle" }
+                "schema": {
+                  "$ref": "#/components/schemas/AuditBundle"
+                }
               },
               "application/pdf": {
-                "schema": { "type": "string", "format": "binary" }
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "503": { "description": "Audit export not configured (AUDIT_SIGNING_SECRET unset)" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "description": "Audit export not configured (AUDIT_SIGNING_SECRET unset)"
+          }
         }
       }
     },
     "/metrics": {
       "get": {
-        "tags": ["Metrics"],
+        "tags": [
+          "Metrics"
+        ],
         "summary": "Get aggregate counters and statistics",
         "description": "Returns lifetime or time-windowed counters for the authenticated tenant. When `since`/`until` are provided, DB-backed counts (accepted, session_count, workflow_count) are scoped to that window; server-wide process counters (received, rejected, duplicates) are always lifetime totals.",
         "operationId": "getMetrics",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "since",
             "in": "query",
             "description": "Inclusive lower bound on event/session time. ISO-8601. When set, DB-backed counts are scoped to `time >= since`.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "until",
             "in": "query",
             "description": "Exclusive upper bound on event/session time. ISO-8601. When set, DB-backed counts are scoped to `time < until`.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           }
         ],
         "responses": {
@@ -1095,21 +1985,63 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "received":              { "type": "integer", "description": "Lifetime events received (server-wide, not windowed)" },
-                    "rejected":              { "type": "integer", "description": "Lifetime events that failed validation (server-wide, not windowed)" },
-                    "duplicates":            { "type": "integer", "description": "Lifetime duplicate events detected (server-wide, not windowed)" },
-                    "accepted":              { "type": "integer", "description": "Accepted events (windowed when since/until provided)" },
-                    "session_count":         { "type": "integer", "description": "Sessions started (windowed when since/until provided)" },
-                    "workflow_count":        { "type": "integer", "description": "Distinct trace IDs / workflows (windowed when since/until provided)" },
-                    "subagent_session_count":{ "type": "integer", "description": "Sessions with a parent (windowed when since/until provided)" },
-                    "max_tree_depth":        { "type": "integer", "description": "Maximum session tree depth (0 when windowed)" },
-                    "byType":                { "type": "object",  "description": "Per-type event counts (windowed when since/until provided)", "additionalProperties": { "type": "integer" } },
+                    "received": {
+                      "type": "integer",
+                      "description": "Lifetime events received (server-wide, not windowed)"
+                    },
+                    "rejected": {
+                      "type": "integer",
+                      "description": "Lifetime events that failed validation (server-wide, not windowed)"
+                    },
+                    "duplicates": {
+                      "type": "integer",
+                      "description": "Lifetime duplicate events detected (server-wide, not windowed)"
+                    },
+                    "accepted": {
+                      "type": "integer",
+                      "description": "Accepted events (windowed when since/until provided)"
+                    },
+                    "session_count": {
+                      "type": "integer",
+                      "description": "Sessions started (windowed when since/until provided)"
+                    },
+                    "workflow_count": {
+                      "type": "integer",
+                      "description": "Distinct trace IDs / workflows (windowed when since/until provided)"
+                    },
+                    "subagent_session_count": {
+                      "type": "integer",
+                      "description": "Sessions with a parent (windowed when since/until provided)"
+                    },
+                    "max_tree_depth": {
+                      "type": "integer",
+                      "description": "Maximum session tree depth (0 when windowed)"
+                    },
+                    "byType": {
+                      "type": "object",
+                      "description": "Per-type event counts (windowed when since/until provided)",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
                     "windowed": {
                       "description": "Present only when at least one of since/until was provided.",
                       "type": "object",
                       "properties": {
-                        "since": { "type": ["string", "null"], "format": "date-time" },
-                        "until": { "type": ["string", "null"], "format": "date-time" }
+                        "since": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
                       }
                     }
                   }
@@ -1117,42 +2049,70 @@
               }
             }
           },
-          "400": { "description": "Invalid since/until value (not parseable as ISO-8601)" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "400": {
+            "description": "Invalid since/until value (not parseable as ISO-8601)"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/analytics/policy-blocked": {
       "get": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Policy-enforcement analytics",
         "description": "Aggregates `policy.blocked` events for the authenticated tenant — what the agent refused to do, and when. Results are tenant-scoped from the API key.",
         "operationId": "getPolicyBlockedAnalytics",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "since",
             "in": "query",
             "description": "Inclusive lower bound on event time (`time >= since`). ISO-8601.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "until",
             "in": "query",
             "description": "Exclusive upper bound on event time (`time < until`). ISO-8601.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "limit",
             "in": "query",
             "description": "Maximum entries in the `recent` list (1-1000, default 20).",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 20 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 20
+            }
           },
           {
             "name": "format",
             "in": "query",
             "description": "Response format. `json` (default) returns the full analytics summary object. `csv` returns RFC-4180 CSV with one row per recent event (columns: id, time, source, session_id, trace_id, agent_role, policy, reason, action_blocked).",
-            "schema": { "type": "string", "enum": ["json", "csv"], "default": "json" }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
           }
         ],
         "responses": {
@@ -1163,15 +2123,22 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "total": { "type": "integer", "description": "Total policy.blocked events in scope" },
+                    "total": {
+                      "type": "integer",
+                      "description": "Total policy.blocked events in scope"
+                    },
                     "by_policy": {
                       "type": "array",
                       "description": "Counts grouped by `payload.policy`, ranked descending.",
                       "items": {
                         "type": "object",
                         "properties": {
-                          "key": { "type": "string" },
-                          "count": { "type": "integer" }
+                          "key": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
                         }
                       }
                     },
@@ -1181,8 +2148,12 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "key": { "type": "string" },
-                          "count": { "type": "integer" }
+                          "key": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
                         }
                       }
                     },
@@ -1192,8 +2163,12 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "key": { "type": "string" },
-                          "count": { "type": "integer" }
+                          "key": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
                         }
                       }
                     },
@@ -1203,8 +2178,13 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "date": { "type": "string", "example": "2026-03-01" },
-                          "count": { "type": "integer" }
+                          "date": {
+                            "type": "string",
+                            "example": "2026-03-01"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
                         }
                       }
                     },
@@ -1214,24 +2194,54 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "id": { "type": "string" },
-                          "time": { "type": "string", "format": "date-time" },
-                          "source": { "type": "string" },
-                          "session_id": { "type": "string" },
-                          "trace_id": { "type": "string" },
-                          "agent_role": { "type": "string" },
-                          "policy": { "type": "string" },
-                          "reason": { "type": "string" },
-                          "action_blocked": { "type": "string" }
+                          "id": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "trace_id": {
+                            "type": "string"
+                          },
+                          "agent_role": {
+                            "type": "string"
+                          },
+                          "policy": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "action_blocked": {
+                            "type": "string"
+                          }
                         }
                       }
                     },
-                    "generated_at": { "type": "string", "format": "date-time" },
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "window": {
                       "type": "object",
                       "properties": {
-                        "since": { "type": "string", "format": "date-time", "nullable": true },
-                        "until": { "type": "string", "format": "date-time", "nullable": true }
+                        "since": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        }
                       }
                     }
                   }
@@ -1242,41 +2252,67 @@
           "400": {
             "description": "Invalid query parameter (e.g. a non-ISO `since`/`until`, or `limit` outside 1-1000)"
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/analytics/performance": {
       "get": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Latency / performance profiling",
         "description": "Pairs lifecycle events into operations (`tool.called`→`tool.result`, `task.created`→`task.completed`|`task.failed`, matched by the end event's `causation_id`) and reports p50/p95/p99 latency — computed from event `time` fields — sliced by tool, agent (`source`), session, and operation type. Results are tenant-scoped from the API key. An operation is counted only when both its start and end events fall inside the window; end events whose start is missing/out-of-window are reported in `unmatched_ends`.",
         "operationId": "getPerformanceAnalytics",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "since",
             "in": "query",
             "description": "Inclusive lower bound on event time (`time >= since`). ISO-8601.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "until",
             "in": "query",
             "description": "Exclusive upper bound on event time (`time < until`). ISO-8601.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "limit",
             "in": "query",
             "description": "Maximum entries in the `slowest` list (1-1000, default 20).",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 20 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 20
+            }
           },
           {
             "name": "format",
             "in": "query",
             "description": "Response format. `json` (default) returns the full profiling summary object. `csv` returns RFC-4180 CSV with one row per slowest operation (columns: kind, op_type, name, source, session_id, trace_id, status, duration_ms, started_at, ended_at).",
-            "schema": { "type": "string", "enum": ["json", "csv"], "default": "json" }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
           }
         ],
         "responses": {
@@ -1287,32 +2323,50 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "total_operations": { "type": "integer", "description": "Matched start→end operations in scope" },
-                    "unmatched_ends": { "type": "integer", "description": "End events with no locatable in-window start (or a negative duration), skipped" },
+                    "total_operations": {
+                      "type": "integer",
+                      "description": "Matched start→end operations in scope"
+                    },
+                    "unmatched_ends": {
+                      "type": "integer",
+                      "description": "End events with no locatable in-window start (or a negative duration), skipped"
+                    },
                     "overall": {
                       "nullable": true,
-                      "allOf": [{ "$ref": "#/components/schemas/LatencyStats" }],
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/LatencyStats"
+                        }
+                      ],
                       "description": "Latency stats over all operations; null when there are none."
                     },
                     "by_tool": {
                       "type": "array",
                       "description": "Latency stats for tool operations grouped by tool name, ranked by count descending.",
-                      "items": { "$ref": "#/components/schemas/LatencyGroup" }
+                      "items": {
+                        "$ref": "#/components/schemas/LatencyGroup"
+                      }
                     },
                     "by_agent": {
                       "type": "array",
                       "description": "Latency stats grouped by agent `source`, ranked by count descending.",
-                      "items": { "$ref": "#/components/schemas/LatencyGroup" }
+                      "items": {
+                        "$ref": "#/components/schemas/LatencyGroup"
+                      }
                     },
                     "by_session": {
                       "type": "array",
                       "description": "Latency stats grouped by `session_id`, ranked by count descending.",
-                      "items": { "$ref": "#/components/schemas/LatencyGroup" }
+                      "items": {
+                        "$ref": "#/components/schemas/LatencyGroup"
+                      }
                     },
                     "by_operation": {
                       "type": "array",
                       "description": "Latency stats grouped by operation type (e.g. `tool.called→tool.result`), ranked by count descending.",
-                      "items": { "$ref": "#/components/schemas/LatencyGroup" }
+                      "items": {
+                        "$ref": "#/components/schemas/LatencyGroup"
+                      }
                     },
                     "slowest": {
                       "type": "array",
@@ -1320,25 +2374,70 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "kind": { "type": "string", "enum": ["tool", "task"] },
-                          "op_type": { "type": "string", "example": "tool.called→tool.result" },
-                          "name": { "type": "string", "nullable": true, "description": "Tool name for tool operations; null for task operations." },
-                          "source": { "type": "string" },
-                          "session_id": { "type": "string" },
-                          "trace_id": { "type": "string", "nullable": true },
-                          "status": { "type": "string", "enum": ["completed", "failed"] },
-                          "duration_ms": { "type": "integer" },
-                          "started_at": { "type": "string", "format": "date-time" },
-                          "ended_at": { "type": "string", "format": "date-time" }
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "tool",
+                              "task"
+                            ]
+                          },
+                          "op_type": {
+                            "type": "string",
+                            "example": "tool.called→tool.result"
+                          },
+                          "name": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Tool name for tool operations; null for task operations."
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "session_id": {
+                            "type": "string"
+                          },
+                          "trace_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "completed",
+                              "failed"
+                            ]
+                          },
+                          "duration_ms": {
+                            "type": "integer"
+                          },
+                          "started_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "ended_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
                         }
                       }
                     },
-                    "generated_at": { "type": "string", "format": "date-time" },
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "window": {
                       "type": "object",
                       "properties": {
-                        "since": { "type": "string", "format": "date-time", "nullable": true },
-                        "until": { "type": "string", "format": "date-time", "nullable": true }
+                        "since": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        }
                       }
                     }
                   }
@@ -1349,287 +2448,834 @@
           "400": {
             "description": "Invalid query parameter (e.g. a non-ISO `since`/`until`, or `limit` outside 1-1000)"
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/analytics/anomalies": {
       "get": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Workflow anomaly detection",
         "description": "Flags workflows (traces) whose error-rate, policy.blocked volume, or latency deviates from the per-tenant cross-trace baseline by more than `threshold` robust modified-z (median/MAD) — \"alert when a workflow deviates from expected patterns\". A metric only flags when its baseline is stable (at least 3 traces and non-zero spread). Read- + tenant-scoped.",
         "operationId": "getAnomalies",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "since", "in": "query", "description": "Inclusive lower bound on event time (`time >= since`). ISO-8601.", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "until", "in": "query", "description": "Exclusive upper bound on event time (`time < until`). ISO-8601.", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "threshold", "in": "query", "description": "Modified-z cutoff (> 0, default 3.5; smaller is more sensitive).", "schema": { "type": "number", "minimum": 0, "exclusiveMinimum": true, "default": 3.5 } },
-          { "name": "limit", "in": "query", "description": "Maximum anomalies returned (1-1000, default 50).", "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 50 } },
-          { "name": "format", "in": "query", "description": "Response format. `json` (default) returns the full anomaly report object. `csv` returns RFC-4180 CSV with one row per anomalous trace (columns: trace_id, max_score, severity, metrics, flags); nested objects are JSON-stringified.", "schema": { "type": "string", "enum": ["json", "csv"], "default": "json" } }
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Inclusive lower bound on event time (`time >= since`). ISO-8601.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Exclusive upper bound on event time (`time < until`). ISO-8601.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "threshold",
+            "in": "query",
+            "description": "Modified-z cutoff (> 0, default 3.5; smaller is more sensitive).",
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "default": 3.5
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum anomalies returned (1-1000, default 50).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 50
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Response format. `json` (default) returns the full anomaly report object. `csv` returns RFC-4180 CSV with one row per anomalous trace (columns: trace_id, max_score, severity, metrics, flags); nested objects are JSON-stringified.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "Anomaly report",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnomalyReport" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyReport"
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid query parameter (non-ISO since/until, non-positive threshold, or limit outside 1-1000)" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "400": {
+            "description": "Invalid query parameter (non-ISO since/until, non-positive threshold, or limit outside 1-1000)"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/analytics/query": {
       "post": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Run an ad-hoc custom-analytics query",
         "description": "Runs a safe, structured user-defined query (filters + group_by + aggregations + window) over the tenant's event stream. The body is a query **spec**, never SQL: field references are whitelist-validated (top-level fields, or `payload.*` / `labels.*` / `extensions.*` dot-paths with a prototype-pollution guard) and all execution happens in pure JS over the tenant-scoped events. Read- + tenant-scoped.",
         "operationId": "runCustomQuery",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuerySpec" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuerySpec"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "Query result",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueryResult" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid query spec (unknown/forbidden field, bad operator, out-of-range limit, …). Includes a `details` array.",
-            "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" }, "message": { "type": "string" }, "details": { "type": "array", "items": { "type": "string" } } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/analytics/saved-queries": {
       "get": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "List saved custom-analytics queries",
         "description": "Lists the authenticated tenant's saved query library (newest first). Read- + tenant-scoped.",
         "operationId": "listSavedQueries",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "The tenant's saved queries",
-            "content": { "application/json": { "schema": { "type": "object", "properties": { "saved_queries": { "type": "array", "items": { "$ref": "#/components/schemas/SavedQuery" } } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved_queries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SavedQuery"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       },
       "post": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Save a custom-analytics query",
         "description": "Persists a named query to the tenant's library. Requires a **write**-scoped key (it mutates tenant data). The spec is validated before storage.",
         "operationId": "createSavedQuery",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["name", "spec"], "properties": { "name": { "type": "string", "maxLength": 120 }, "spec": { "$ref": "#/components/schemas/QuerySpec" } } } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "spec"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "spec": {
+                    "$ref": "#/components/schemas/QuerySpec"
+                  }
+                }
+              }
+            }
+          }
         },
         "responses": {
-          "201": { "description": "The stored saved query", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SavedQuery" } } } },
-          "400": { "description": "Missing/too-long name, or invalid query spec" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "description": "Key lacks the 'write' scope" },
-          "409": { "description": "A saved query with this name already exists for the tenant" }
+          "201": {
+            "description": "The stored saved query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQuery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing/too-long name, or invalid query spec"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Key lacks the 'write' scope"
+          },
+          "409": {
+            "description": "A saved query with this name already exists for the tenant"
+          }
         }
       }
     },
     "/analytics/saved-queries/{id}": {
       "get": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Fetch a saved query",
         "operationId": "getSavedQuery",
-        "security": [{ "ApiKeyAuth": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": { "description": "The saved query", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SavedQuery" } } } },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "description": "Not found for this tenant" }
+          "200": {
+            "description": "The saved query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQuery"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found for this tenant"
+          }
         }
       },
       "delete": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Delete a saved query",
         "description": "Removes a saved query. Requires a **write**-scoped key.",
         "operationId": "deleteSavedQuery",
-        "security": [{ "ApiKeyAuth": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "204": { "description": "Deleted" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "description": "Key lacks the 'write' scope" },
-          "404": { "description": "Not found for this tenant" }
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Key lacks the 'write' scope"
+          },
+          "404": {
+            "description": "Not found for this tenant"
+          }
         }
       }
     },
     "/analytics/saved-queries/{id}/run": {
       "post": {
-        "tags": ["Analytics"],
+        "tags": [
+          "Analytics"
+        ],
         "summary": "Run a saved query by id",
         "description": "Loads the tenant's saved query and runs it. The stored spec is re-validated defensively before execution. Read- + tenant-scoped.",
         "operationId": "runSavedQuery",
-        "security": [{ "ApiKeyAuth": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Query result, with a reference to the saved query that produced it",
-            "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/QueryResult" }, { "type": "object", "properties": { "saved_query": { "type": "object", "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } } }] } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/QueryResult"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "saved_query": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "description": "Not found for this tenant" },
-          "422": { "description": "The stored spec is no longer valid" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found for this tenant"
+          },
+          "422": {
+            "description": "The stored spec is no longer valid"
+          }
         }
       }
     },
     "/webhooks": {
       "get": {
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "summary": "List registered webhooks",
         "description": "Lists the authenticated tenant's webhooks (newest first). Read- + tenant-scoped.",
         "operationId": "listWebhooks",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "The tenant's webhooks",
-            "content": { "application/json": { "schema": { "type": "object", "properties": { "webhooks": { "type": "array", "items": { "$ref": "#/components/schemas/Webhook" } } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "webhooks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Webhook"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       },
       "post": {
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "summary": "Register a webhook",
         "description": "Registers an outbound webhook. Requires a **write**-scoped key. The `target_url` is validated by the SSRF guard (loopback / private / link-local / non-http(s) targets are rejected); self-hosters can permit specific private targets via the `WEBHOOK_TARGET_ALLOWLIST` env var. `event_types` defaults to `[\"*\"]` (all events). The 201 response includes a one-time `signing_secret` — store it; it is NEVER returned again. Deliveries are HMAC-SHA256 signed with it and carry an `X-AEP-Signature: hmac-sha256=<base64>` header (verify over the raw request body).",
         "operationId": "createWebhook",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["target_url"], "properties": { "target_url": { "type": "string", "format": "uri" }, "event_types": { "type": "array", "items": { "type": "string" } }, "enabled": { "type": "boolean", "default": true } } } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "target_url"
+                ],
+                "properties": {
+                  "target_url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "event_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              }
+            }
+          }
         },
         "responses": {
-          "201": { "description": "The registered webhook, including its one-time `signing_secret` (shown only here).", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/Webhook" }, { "type": "object", "properties": { "signing_secret": { "type": "string", "description": "Per-webhook HMAC signing secret. Returned ONCE at creation; store it securely — it is never returned again.", "example": "whsec_…" } } }] } } } },
-          "400": { "description": "Invalid target URL (incl. SSRF-blocked host), event-type filter, or enabled flag" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "description": "Key lacks the 'write' scope" }
+          "201": {
+            "description": "The registered webhook, including its one-time `signing_secret` (shown only here).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Webhook"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "signing_secret": {
+                          "type": "string",
+                          "description": "Per-webhook HMAC signing secret. Returned ONCE at creation; store it securely — it is never returned again.",
+                          "example": "whsec_…"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid target URL (incl. SSRF-blocked host), event-type filter, or enabled flag"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Key lacks the 'write' scope"
+          }
         }
       }
     },
     "/webhooks/{id}": {
       "get": {
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "summary": "Fetch a webhook",
         "operationId": "getWebhook",
-        "security": [{ "ApiKeyAuth": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "200": { "description": "The webhook", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Webhook" } } } },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "description": "Not found for this tenant" }
+          "200": {
+            "description": "The webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found for this tenant"
+          }
         }
       },
       "patch": {
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "summary": "Update a webhook",
         "description": "Partially updates a webhook (`target_url`, `event_types`, and/or `enabled`). Requires a **write**-scoped key. A changed `target_url` is re-validated by the SSRF guard.",
         "operationId": "updateWebhook",
-        "security": [{ "ApiKeyAuth": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "properties": { "target_url": { "type": "string", "format": "uri" }, "event_types": { "type": "array", "items": { "type": "string" } }, "enabled": { "type": "boolean" } } } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target_url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "event_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "The updated webhook", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Webhook" } } } },
-          "400": { "description": "Invalid fields (incl. SSRF-blocked host), or no updatable field provided" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "description": "Key lacks the 'write' scope" },
-          "404": { "description": "Not found for this tenant" }
+          "200": {
+            "description": "The updated webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields (incl. SSRF-blocked host), or no updatable field provided"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Key lacks the 'write' scope"
+          },
+          "404": {
+            "description": "Not found for this tenant"
+          }
         }
       },
       "delete": {
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "summary": "Delete a webhook",
         "description": "Removes a webhook. Requires a **write**-scoped key.",
         "operationId": "deleteWebhook",
-        "security": [{ "ApiKeyAuth": [] }],
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "204": { "description": "Deleted" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "description": "Key lacks the 'write' scope" },
-          "404": { "description": "Not found for this tenant" }
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Key lacks the 'write' scope"
+          },
+          "404": {
+            "description": "Not found for this tenant"
+          }
         }
       }
     },
     "/webhooks/{id}/deliveries": {
       "get": {
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "summary": "List a webhook's delivery attempts",
         "description": "Recent delivery attempts for a webhook (newest first), each with its terminal status, attempt count, last HTTP status code, and last error. Read- + tenant-scoped; 404 if the webhook isn't this tenant's.",
         "operationId": "listWebhookDeliveries",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
-          { "name": "since", "in": "query", "description": "Inclusive ISO-8601 lower bound on created_at.", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "until", "in": "query", "description": "Exclusive ISO-8601 upper bound on created_at.", "schema": { "type": "string", "format": "date-time" } },
-          { "name": "limit", "in": "query", "description": "Max rows (1–1000, default 100).", "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Inclusive ISO-8601 lower bound on created_at.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Exclusive ISO-8601 upper bound on created_at.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Max rows (1–1000, default 100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "The webhook's recent delivery attempts",
-            "content": { "application/json": { "schema": { "type": "object", "properties": { "webhook_id": { "type": "string" }, "deliveries": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookDelivery" } } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "webhook_id": {
+                      "type": "string"
+                    },
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookDelivery"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "400": { "description": "Invalid since/until/limit" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "description": "Not found for this tenant" }
+          "400": {
+            "description": "Invalid since/until/limit"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Not found for this tenant"
+          }
         }
       }
     },
     "/compliance/report": {
       "get": {
-        "tags": ["Compliance"],
+        "tags": [
+          "Compliance"
+        ],
         "summary": "Framework-mapped compliance report",
         "description": "Maps AEP's live evidence (HMAC-signed audit bundles, the API-key access log, policy.blocked analytics, tenant isolation + key scopes, retention, the causation-linked event store) onto the control areas of SOC 2, HIPAA, GDPR, or the EU AI Act. Each control's status (`satisfied` / `partial` / `unmet`) is derived from the actual configuration. Read-scoped + tenant-scoped. This is an input to a compliance review, not a certification.",
         "operationId": "getComplianceReport",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "framework",
             "in": "query",
             "required": true,
             "description": "Which framework to report against.",
-            "schema": { "type": "string", "enum": ["soc2", "hipaa", "gdpr", "eu_ai_act"] }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "soc2",
+                "hipaa",
+                "gdpr",
+                "eu_ai_act"
+              ]
+            }
           },
           {
             "name": "session",
             "in": "query",
             "description": "Optional integrity proof-point: build + verify an audit bundle for this session. Mutually exclusive with `trace`.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "trace",
             "in": "query",
             "description": "Optional integrity proof-point: build + verify an audit bundle for this trace. Mutually exclusive with `session`.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "since",
             "in": "query",
             "description": "Inclusive ISO-8601 lower bound for the policy-enforcement evidence.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "until",
             "in": "query",
             "description": "Exclusive ISO-8601 upper bound for the policy-enforcement evidence.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "format",
             "in": "query",
             "description": "`json` (default) or `pdf` (a human-readable rendering).",
-            "schema": { "type": "string", "enum": ["json", "pdf"], "default": "json" }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "pdf"
+              ],
+              "default": "json"
+            }
           }
         ],
         "responses": {
@@ -1640,19 +3286,40 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "framework": { "type": "string" },
-                    "framework_name": { "type": "string" },
-                    "framework_version": { "type": "string" },
-                    "generated_at": { "type": "string", "format": "date-time" },
-                    "scope": { "type": "object" },
+                    "framework": {
+                      "type": "string"
+                    },
+                    "framework_name": {
+                      "type": "string"
+                    },
+                    "framework_version": {
+                      "type": "string"
+                    },
+                    "generated_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "scope": {
+                      "type": "object"
+                    },
                     "summary": {
                       "type": "object",
                       "properties": {
-                        "total_controls": { "type": "integer" },
-                        "satisfied": { "type": "integer" },
-                        "partial": { "type": "integer" },
-                        "unmet": { "type": "integer" },
-                        "not_applicable": { "type": "integer" }
+                        "total_controls": {
+                          "type": "integer"
+                        },
+                        "satisfied": {
+                          "type": "integer"
+                        },
+                        "partial": {
+                          "type": "integer"
+                        },
+                        "unmet": {
+                          "type": "integer"
+                        },
+                        "not_applicable": {
+                          "type": "integer"
+                        }
                       }
                     },
                     "controls": {
@@ -1660,48 +3327,83 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "id": { "type": "string" },
-                          "title": { "type": "string" },
-                          "requirement": { "type": "string" },
-                          "status": { "type": "string", "enum": ["satisfied", "partial", "unmet", "not_applicable"] },
-                          "detail": { "type": "string" }
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "requirement": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "satisfied",
+                              "partial",
+                              "unmet",
+                              "not_applicable"
+                            ]
+                          },
+                          "detail": {
+                            "type": "string"
+                          }
                         }
                       }
                     },
-                    "evidence": { "type": "object" },
-                    "disclaimer": { "type": "string" }
+                    "evidence": {
+                      "type": "object"
+                    },
+                    "disclaimer": {
+                      "type": "string"
+                    }
                   }
                 }
               },
               "application/pdf": {
-                "schema": { "type": "string", "format": "binary" }
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
           "400": {
             "description": "Missing/invalid `framework`, both `session` and `trace` given, or a non-ISO `since`/`until`"
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
     "/stream": {
       "get": {
-        "tags": ["Stream"],
+        "tags": [
+          "Stream"
+        ],
         "summary": "Server-Sent Events stream of real-time ingest activity",
         "operationId": "getStream",
-        "security": [{ "ApiKeyAuth": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
         "description": "Subscribes the caller to an SSE stream. On each accepted `POST /events`, an `event.received` SSE message is pushed. A `: heartbeat` comment is sent every 15 seconds to keep the connection alive.",
         "responses": {
           "200": {
             "description": "SSE stream (open-ended)",
             "content": {
               "text/event-stream": {
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
         }
       }
     },
@@ -1713,30 +3415,56 @@
         }
       ],
       "post": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "Create a new API key",
         "operationId": "createApiKey",
-        "security": [{ "AdminAuth": [] }],
+        "security": [
+          {
+            "AdminAuth": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["tenantId"],
+                "required": [
+                  "tenantId"
+                ],
                 "properties": {
-                  "tenantId": { "type": "string", "example": "acme-corp" },
+                  "tenantId": {
+                    "type": "string",
+                    "example": "acme-corp"
+                  },
                   "projectId": {
                     "type": "string",
                     "description": "Project the key is bound to (must exist). Defaults to 'default' (unlimited).",
                     "example": "default"
                   },
-                  "label": { "type": "string", "example": "prod-writer" },
+                  "label": {
+                    "type": "string",
+                    "example": "prod-writer"
+                  },
                   "scopes": {
                     "type": "array",
-                    "items": { "type": "string", "enum": ["read", "write"] },
-                    "default": ["read", "write"],
-                    "example": ["read", "write"]
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "write"
+                      ]
+                    },
+                    "default": [
+                      "read",
+                      "write"
+                    ],
+                    "example": [
+                      "read",
+                      "write"
+                    ]
                   },
                   "hmacSecret": {
                     "type": "string",
@@ -1756,37 +3484,71 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "message": { "type": "string" },
-                    "key": { "type": "string", "description": "Raw key — store securely." },
-                    "id": { "type": "string" },
-                    "keyPrefix": { "type": "string" },
-                    "tenantId": { "type": "string" },
-                    "projectId": { "type": "string" },
-                    "label": { "type": "string" },
-                    "scopes": { "type": "array", "items": { "type": "string" } },
-                    "signingEnabled": { "type": "boolean" }
+                    "message": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string",
+                      "description": "Raw key — store securely."
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "keyPrefix": {
+                      "type": "string"
+                    },
+                    "tenantId": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "signingEnabled": {
+                      "type": "boolean"
+                    }
                   }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/Forbidden" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "400": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
           "503": {
             "description": "Admin API is not enabled (ADMIN_TOKEN not set)",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
         }
       },
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "List all API keys",
         "operationId": "listApiKeys",
-        "security": [{ "AdminAuth": [] }],
+        "security": [
+          {
+            "AdminAuth": []
+          }
+        ],
         "description": "Returns all API keys. Raw key values and HMAC secrets are never included.",
         "responses": {
           "200": {
@@ -1798,15 +3560,21 @@
                   "properties": {
                     "keys": {
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/ApiKeyRecord" }
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKeyRecord"
+                      }
                     }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "503": { "description": "Admin API not enabled" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "Admin API not enabled"
+          }
         }
       }
     },
@@ -1818,16 +3586,24 @@
         }
       ],
       "delete": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "Revoke an API key",
         "operationId": "revokeApiKey",
-        "security": [{ "AdminAuth": [] }],
+        "security": [
+          {
+            "AdminAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "description": "UUID of the API key to revoke"
           }
         ],
@@ -1839,21 +3615,33 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ok": { "type": "boolean" },
-                    "message": { "type": "string" },
-                    "id": { "type": "string" }
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "Key is already revoked",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           }
@@ -1868,36 +3656,55 @@
         }
       ],
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "API-key usage audit trail",
         "description": "Returns the most-recent-first access records for one API key (Phase 14 PR-E). Recording is opt-in via the `ACCESS_LOG_ENABLED` env var; `enabled` reflects its current state, so an empty log with `enabled:false` means logging is off, not that the key was unused.",
         "operationId": "getApiKeyAccessLog",
-        "security": [{ "AdminAuth": [] }],
+        "security": [
+          {
+            "AdminAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "description": "UUID of the API key"
           },
           {
             "name": "since",
             "in": "query",
             "description": "Inclusive lower bound on record time (`ts >= since`). ISO-8601.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "until",
             "in": "query",
             "description": "Exclusive upper bound on record time (`ts < until`). ISO-8601.",
-            "schema": { "type": "string", "format": "date-time" }
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
           },
           {
             "name": "limit",
             "in": "query",
             "description": "Maximum entries returned (1-1000, default 100).",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
           }
         ],
         "responses": {
@@ -1908,30 +3715,65 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "api_key_id": { "type": "string" },
-                    "key_prefix": { "type": "string" },
-                    "enabled": { "type": "boolean", "description": "Whether ACCESS_LOG_ENABLED is currently on" },
-                    "total": { "type": "integer", "description": "Total matching records (ignoring limit)" },
+                    "api_key_id": {
+                      "type": "string"
+                    },
+                    "key_prefix": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Whether ACCESS_LOG_ENABLED is currently on"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "Total matching records (ignoring limit)"
+                    },
                     "entries": {
                       "type": "array",
                       "items": {
                         "type": "object",
                         "properties": {
-                          "id": { "type": "string" },
-                          "api_key_id": { "type": "string" },
-                          "tenant_id": { "type": "string", "nullable": true },
-                          "method": { "type": "string" },
-                          "path": { "type": "string", "description": "URL pathname only (never the query string)" },
-                          "status": { "type": "integer" },
-                          "ts": { "type": "string", "format": "date-time" }
+                          "id": {
+                            "type": "string"
+                          },
+                          "api_key_id": {
+                            "type": "string"
+                          },
+                          "tenant_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string",
+                            "description": "URL pathname only (never the query string)"
+                          },
+                          "status": {
+                            "type": "integer"
+                          },
+                          "ts": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
                         }
                       }
                     },
                     "window": {
                       "type": "object",
                       "properties": {
-                        "since": { "type": "string", "format": "date-time", "nullable": true },
-                        "until": { "type": "string", "format": "date-time", "nullable": true }
+                        "since": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        }
                       }
                     }
                   }
@@ -1942,8 +3784,12 @@
           "400": {
             "description": "Invalid query parameter (non-ISO `since`/`until`, or `limit` outside 1-1000)"
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
@@ -1955,10 +3801,16 @@
         }
       ],
       "post": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "Create a project on a subscription tier",
         "operationId": "createProject",
-        "security": [{ "AdminAuth": [] }],
+        "security": [
+          {
+            "AdminAuth": []
+          }
+        ],
         "description": "Creates a project. The named tier's default event quota and retention are materialised onto the project row; either may be overridden per-project. A project is the unit that carries quota/retention; API keys bind to it.",
         "requestBody": {
           "required": true,
@@ -1966,28 +3818,51 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["tenantId"],
+                "required": [
+                  "tenantId"
+                ],
                 "properties": {
-                  "name": { "type": "string", "example": "Team A" },
-                  "tenantId": { "type": "string", "example": "acme-corp" },
+                  "name": {
+                    "type": "string",
+                    "example": "Team A"
+                  },
+                  "tenantId": {
+                    "type": "string",
+                    "example": "acme-corp"
+                  },
                   "tier": {
                     "type": "string",
-                    "enum": ["free", "team", "enterprise"],
+                    "enum": [
+                      "free",
+                      "team",
+                      "enterprise"
+                    ],
                     "default": "free"
                   },
                   "eventQuota": {
-                    "type": ["integer", "null"],
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
                     "description": "Override the tier's default event quota. null = unlimited.",
                     "example": 100000
                   },
                   "retentionDays": {
-                    "type": ["integer", "null"],
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
                     "description": "Override the tier's default retention. null = unlimited.",
                     "example": 30
                   },
                   "region": {
                     "type": "string",
-                    "enum": ["EU", "US", "APAC", "global"],
+                    "enum": [
+                      "EU",
+                      "US",
+                      "APAC",
+                      "global"
+                    ],
                     "description": "Declared data-residency region (Phase 14 PR-G). Omit for unspecified.",
                     "example": "EU"
                   }
@@ -2004,22 +3879,36 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "project": { "$ref": "#/components/schemas/Project" }
+                    "project": {
+                      "$ref": "#/components/schemas/Project"
+                    }
                   }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/Forbidden" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "503": { "description": "Admin API not enabled" }
+          "400": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "Admin API not enabled"
+          }
         }
       },
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "List all projects (with current usage)",
         "operationId": "listProjects",
-        "security": [{ "AdminAuth": [] }],
+        "security": [
+          {
+            "AdminAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Project list",
@@ -2030,15 +3919,21 @@
                   "properties": {
                     "projects": {
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/Project" }
+                      "items": {
+                        "$ref": "#/components/schemas/Project"
+                      }
                     }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "503": { "description": "Admin API not enabled" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "Admin API not enabled"
+          }
         }
       }
     },
@@ -2050,16 +3945,24 @@
         }
       ],
       "get": {
-        "tags": ["Admin"],
+        "tags": [
+          "Admin"
+        ],
         "summary": "Get a single project (with current usage)",
         "operationId": "getProject",
-        "security": [{ "AdminAuth": [] }],
+        "security": [
+          {
+            "AdminAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "description": "Project id"
           }
         ],
@@ -2071,15 +3974,23 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "project": { "$ref": "#/components/schemas/Project" }
+                    "project": {
+                      "$ref": "#/components/schemas/Project"
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "503": { "description": "Admin API not enabled" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "description": "Admin API not enabled"
+          }
         }
       }
     },
@@ -2091,7 +4002,9 @@
         }
       ],
       "get": {
-        "tags": ["Health"],
+        "tags": [
+          "Health"
+        ],
         "summary": "OpenAPI 3.1 specification document",
         "operationId": "getOpenApiSpec",
         "responses": {
@@ -2099,7 +4012,9 @@
             "description": "OpenAPI JSON document",
             "content": {
               "application/json": {
-                "schema": { "type": "object" }
+                "schema": {
+                  "type": "object"
+                }
               }
             }
           }
@@ -2114,13 +4029,129 @@
         }
       ],
       "get": {
-        "tags": ["Health"],
+        "tags": [
+          "Health"
+        ],
         "summary": "Swagger UI — interactive API explorer",
         "operationId": "getDocs",
         "responses": {
           "200": {
             "description": "Swagger UI HTML page",
-            "content": { "text/html": { "schema": { "type": "string" } } }
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analytics/cost": {
+      "get": {
+        "summary": "LLM token usage and USD cost attribution",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "budget_usd",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cost summary JSON or CSV"
+          },
+          "400": {
+            "description": "Invalid query parameters"
+          }
+        }
+      }
+    },
+    "/analytics/loops": {
+      "get": {
+        "summary": "Detect runaway consecutive streaks and 2/3-step tool or handoff loops",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "min_repeats",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detected loops JSON or CSV"
+          },
+          "400": {
+            "description": "Invalid query parameters"
           }
         }
       }
