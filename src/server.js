@@ -22,6 +22,8 @@ const { generateComplianceReport, isValidFramework, FRAMEWORK_IDS } = require(".
 const { renderComplianceReportPdf } = require("./compliance-pdf");
 const { isPrunable } = require("./retention");
 const { isValidRegion, normalizeRegion, getDeploymentRegion, isRegionEnforced } = require("./regions");
+const { otlpTracesToEvents, otlpLogsToEvents, DEFAULT_MAX_EVENTS: MAX_OTLP_EVENTS } = require("./otlp");
+const { eventsToOtlpTraces } = require("./otelExport");
 const {
   requireApiKey,
   requireReadAccess,
@@ -718,6 +720,43 @@ v1.get("/workflows/:traceId/audit-bundle", requireReadAccess, validatePathParams
   });
 
   return sendAuditBundle(req, res, bundle, secret, traceId);
+});
+
+// GET /sessions/:sessionId/otlp — export session events as OTLP/HTTP JSON resourceSpans
+v1.get("/sessions/:sessionId/otlp", requireReadAccess, validatePathParams, async (req, res) => {
+  const { sessionId } = req.params;
+  const session = await db.getSession(sessionId, req.tenant_id);
+  if (!session) {
+    return res.status(404).json({ error: "Not Found", message: `Session '${sessionId}' not found` });
+  }
+  if (!validateTenantOwnership(session, req.tenant_id, "session")) {
+    return res.status(403).json({ error: "Forbidden", message: "You do not have access to this session" });
+  }
+  const events = await db.getSessionEvents(sessionId, { tenantId: req.tenant_id });
+  if (!validateTenantOwnership(events, req.tenant_id, "session_events")) {
+    return res.status(403).json({ error: "Forbidden", message: "You do not have access to this session" });
+  }
+  return res.json(eventsToOtlpTraces(events));
+});
+
+// GET /workflows/:traceId/otlp — export workflow events as OTLP/HTTP JSON resourceSpans
+v1.get("/workflows/:traceId/otlp", requireReadAccess, validatePathParams, async (req, res) => {
+  const { traceId } = req.params;
+  const workflow = await db.getWorkflow(traceId, req.tenant_id);
+  if (!workflow) {
+    return res.status(404).json({ error: "Not Found", message: `Workflow '${traceId}' not found` });
+  }
+  const sessionIds = collectSessionIds(workflow.tree);
+  const perSession = await Promise.all(
+    sessionIds.map(sid => db.getSessionEvents(sid, { tenantId: req.tenant_id }))
+  );
+  const events = perSession
+    .flat()
+    .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  if (!validateTenantOwnership(events, req.tenant_id, "workflow_events")) {
+    return res.status(403).json({ error: "Forbidden", message: "You do not have access to this workflow" });
+  }
+  return res.json(eventsToOtlpTraces(events));
 });
 
 // ---------------------------------------------------------------------------
@@ -1611,6 +1650,172 @@ v1.post("/events", requireApiKey("write"), ingestRateLimit, enforceQuota, async 
   return res.status(202).json({ accepted: true, duplicate: false, id: event.id });
 });
 
+async function ingestEventBatch(events, req, { verifyHmac = true } = {}) {
+  const results = [];
+  let accepted = 0;
+  let duplicates = 0;
+  let rejected = 0;
+  const hmacSecret = verifyHmac && req.api_key_record && req.api_key_record.hmac_secret;
+
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    await db.incrementCounter("received");
+
+    if (!event || typeof event !== "object" || Array.isArray(event)) {
+      rejected += 1;
+      await db.incrementCounter("rejected");
+      results.push({ index: i, accepted: false, error: "Event must be a JSON object" });
+      continue;
+    }
+
+    if (hmacSecret) {
+      const marked = !!(event.signature && typeof event.signature === "object"
+        && event.signature.canon !== undefined);
+      const { valid, canon, error } = verifySignature(event, hmacSecret);
+      if (!valid) {
+        const sanitizedDetail = sanitizeInput(error);
+        recordSignatureRejection({ marked });
+        await db.incrementCounter("rejected");
+        pushRejection({
+          event_id: event.id,
+          event_type: sanitizeInput(event.type),
+          session_id: sanitizeInput(event.session_id),
+          reason: "signature_invalid",
+          detail: sanitizedDetail,
+          errors: null,
+          tenant_id: req.tenant_id
+        });
+        rejected += 1;
+        results.push({
+          index: i,
+          id: event.id,
+          accepted: false,
+          status: 401,
+          error: "Signature verification failed",
+          detail: sanitizedDetail
+        });
+        continue;
+      }
+      recordSignatureVerification({ form: canon, marked });
+    }
+
+    const { valid, errors } = validateEvent(event);
+    if (!valid) {
+      const sanitizedErrors = errors.map(sanitizeInput);
+      await db.incrementCounter("rejected");
+      pushRejection({
+        event_id: event.id,
+        event_type: sanitizeInput(event.type),
+        session_id: sanitizeInput(event.session_id),
+        reason: "schema_invalid",
+        detail: null,
+        errors: sanitizedErrors,
+        tenant_id: req.tenant_id
+      });
+      rejected += 1;
+      results.push({
+        index: i,
+        id: event.id,
+        accepted: false,
+        status: 400,
+        error: "Validation Error",
+        errors: sanitizedErrors
+      });
+      continue;
+    }
+
+    const { isDuplicate } = await db.insertEvent(event, req.tenant_id);
+    if (isDuplicate) {
+      await db.incrementCounter("duplicates");
+      duplicates += 1;
+      results.push({ index: i, id: event.id, accepted: true, duplicate: true });
+      continue;
+    }
+
+    recordAccepted(req.project_id || "default");
+    broadcastSse("event.received", event, req.tenant_id);
+    scheduleDelivery(event, req.tenant_id);
+    accepted += 1;
+    results.push({ index: i, id: event.id, accepted: true, duplicate: false });
+  }
+
+  return { accepted, duplicates, rejected, results };
+}
+
+// POST /events/batch — ingest a batch of AEP events (array or { events: [...] })
+v1.post("/events/batch", requireApiKey("write"), ingestRateLimit, enforceQuota, async (req, res) => {
+  const raw = Array.isArray(req.body)
+    ? req.body
+    : req.body && typeof req.body === "object" && Array.isArray(req.body.events)
+      ? req.body.events
+      : null;
+  if (!raw) {
+    return res.status(400).json({
+      error: "Validation Error",
+      message: "Request body must be a JSON array of events or { events: [...] }"
+    });
+  }
+  if (raw.length > MAX_OTLP_EVENTS) {
+    return res.status(413).json({
+      error: "Payload Too Large",
+      message: `Batch exceeds maximum size of ${MAX_OTLP_EVENTS} events`
+    });
+  }
+
+  const summary = await ingestEventBatch(raw, req, { verifyHmac: true });
+  const status =
+    summary.rejected > 0 && (summary.accepted > 0 || summary.duplicates > 0)
+      ? 207
+      : summary.rejected > 0
+        ? 400
+        : summary.accepted === 0 && summary.duplicates > 0
+          ? 200
+          : 202;
+  return res.status(status).json(summary);
+});
+
+async function handleOtlpTracesIngest(req, res) {
+  const { events, truncated, error } = otlpTracesToEvents(req.body, { maxEvents: MAX_OTLP_EVENTS });
+  if (error) {
+    return res.status(400).json({ error: "Validation Error", message: error });
+  }
+  const summary = await ingestEventBatch(events, req, { verifyHmac: false });
+  return res.status(200).json({
+    partialSuccess:
+      summary.rejected > 0 || truncated
+        ? {
+            rejectedSpans: summary.rejected,
+            errorMessage: truncated ? `Truncated at ${MAX_OTLP_EVENTS} events` : `${summary.rejected} event(s) rejected`
+          }
+        : undefined,
+    ...summary,
+    truncated
+  });
+}
+
+async function handleOtlpLogsIngest(req, res) {
+  const { events, truncated, error } = otlpLogsToEvents(req.body, { maxEvents: MAX_OTLP_EVENTS });
+  if (error) {
+    return res.status(400).json({ error: "Validation Error", message: error });
+  }
+  const summary = await ingestEventBatch(events, req, { verifyHmac: false });
+  return res.status(200).json({
+    partialSuccess:
+      summary.rejected > 0 || truncated
+        ? {
+            rejectedLogRecords: summary.rejected,
+            errorMessage: truncated ? `Truncated at ${MAX_OTLP_EVENTS} events` : `${summary.rejected} event(s) rejected`
+          }
+        : undefined,
+    ...summary,
+    truncated
+  });
+}
+
+// OTLP/HTTP JSON trace and log ingestion (mounted at /v1/traces, /v1/logs, and /otlp/v1/*)
+v1.post("/traces", requireApiKey("write"), ingestRateLimit, enforceQuota, handleOtlpTracesIngest);
+v1.post("/logs", requireApiKey("write"), ingestRateLimit, enforceQuota, handleOtlpLogsIngest);
+
 // ---------------------------------------------------------------------------
 // SSE broadcast with tenant-aware filtering
 // ---------------------------------------------------------------------------
@@ -1904,6 +2109,10 @@ app.get("/admin/projects/:id", requireAdminAuth, async (req, res) => {
 // ---------------------------------------------------------------------------
 // Mount the versioned API router
 // ---------------------------------------------------------------------------
+// /otlp/v1/* — explicit OTLP/HTTP JSON prefix
+app.post("/otlp/v1/traces", requireApiKey("write"), ingestRateLimit, enforceQuota, handleOtlpTracesIngest);
+app.post("/otlp/v1/logs", requireApiKey("write"), ingestRateLimit, enforceQuota, handleOtlpLogsIngest);
+
 // /v1/* — explicit version prefix (new callers)
 app.use("/v1", v1);
 // /* — backward-compat (existing callers) — runs after all app-level routes
