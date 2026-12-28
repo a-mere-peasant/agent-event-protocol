@@ -15,6 +15,8 @@ const { summarizePerformance } = require("./performance");
 const { detectAnomalies } = require("./anomalies");
 const { summarizeCost } = require("./costAnalytics");
 const { detectLoops } = require("./loopDetector");
+const { GuardrailEngine } = require("./guardrails");
+const guardrails = new GuardrailEngine();
 const { validateQuerySpec, runQuery } = require("./customQuery");
 const { validateCreateWebhook, validateUpdateWebhook } = require("./webhooks");
 const { scheduleDelivery } = require("./webhookDelivery");
@@ -1690,6 +1692,45 @@ v1.post("/events", requireApiKey("write"), ingestRateLimit, enforceQuota, async 
   }
 
   // ------------------------------------------------------------------
+  // Live guardrail enforcement (skip synthetic policy.blocked to avoid recursion)
+  // ------------------------------------------------------------------
+  let guardrailAlerts = 0;
+  if (event.type !== "policy.blocked") {
+    const decision = guardrails.evaluate(req.tenant_id, event, { recordState: true });
+    if (decision.violations.length > 0) {
+      const synthetic = guardrails.buildPolicyBlockedEvent(event, decision.violations);
+      await db.insertEvent(synthetic, req.tenant_id);
+      broadcastSse("event.received", synthetic, req.tenant_id);
+      scheduleDelivery(synthetic, req.tenant_id);
+
+      if (decision.blocked) {
+        await db.incrementCounter("rejected");
+        pushRejection({
+          event_id: event.id,
+          event_type: sanitizeInput(event.type),
+          session_id: sanitizeInput(event.session_id),
+          reason: "guardrail_blocked",
+          detail: sanitizeInput(decision.violations[0].reason),
+          errors: null,
+          tenant_id: req.tenant_id
+        });
+        logger.warn(
+          { event_id: event.id, session_id: event.session_id, policy_event_id: synthetic.id },
+          "event blocked by guardrail policy"
+        );
+        return res.status(422).json({
+          accepted: false,
+          blocked: true,
+          error: "Policy Blocked",
+          policy_event_id: synthetic.id,
+          violations: decision.violations
+        });
+      }
+      guardrailAlerts = decision.violations.length;
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Persist
   // ------------------------------------------------------------------
   const { isDuplicate } = await db.insertEvent(event, req.tenant_id);
@@ -1719,7 +1760,66 @@ v1.post("/events", requireApiKey("write"), ingestRateLimit, enforceQuota, async 
   // ingest response, and is a no-op when delivery is disabled.
   scheduleDelivery(event, req.tenant_id);
 
-  return res.status(202).json({ accepted: true, duplicate: false, id: event.id });
+  const responseBody = { accepted: true, duplicate: false, id: event.id };
+  if (guardrailAlerts > 0) responseBody.guardrail_alerts = guardrailAlerts;
+  return res.status(202).json(responseBody);
+});
+
+// ---------------------------------------------------------------------------
+// Guardrail policy CRUD & dry-run evaluation routes (tenant-scoped)
+// ---------------------------------------------------------------------------
+
+v1.get("/guardrails/policies", requireReadAccess, (req, res) => {
+  res.json({ policies: guardrails.listPolicies(req.tenant_id) });
+});
+
+v1.post("/guardrails/policies", requireApiKey("write"), (req, res) => {
+  const result = guardrails.createPolicy(req.tenant_id, req.body);
+  if (!result.ok) {
+    return res.status(result.status).json({
+      error: result.status === 429 ? "Too Many Requests" : "Bad Request",
+      errors: result.errors
+    });
+  }
+  return res.status(201).json({ policy: result.policy });
+});
+
+v1.get("/guardrails/policies/:id", requireReadAccess, validatePathParams, (req, res) => {
+  const policy = guardrails.getPolicy(req.tenant_id, req.params.id);
+  if (!policy) {
+    return res.status(404).json({ error: "Not Found", message: "Guardrail policy not found" });
+  }
+  return res.json({ policy });
+});
+
+v1.patch("/guardrails/policies/:id", requireApiKey("write"), validatePathParams, (req, res) => {
+  const result = guardrails.updatePolicy(req.tenant_id, req.params.id, req.body);
+  if (!result.ok) {
+    return res.status(result.status).json({
+      error: result.status === 404 ? "Not Found" : "Bad Request",
+      errors: result.errors
+    });
+  }
+  return res.json({ policy: result.policy });
+});
+
+v1.delete("/guardrails/policies/:id", requireApiKey("write"), validatePathParams, (req, res) => {
+  const deleted = guardrails.deletePolicy(req.tenant_id, req.params.id);
+  if (!deleted) {
+    return res.status(404).json({ error: "Not Found", message: "Guardrail policy not found" });
+  }
+  return res.status(204).end();
+});
+
+v1.post("/guardrails/evaluate", requireReadAccess, (req, res) => {
+  const event = req.body && typeof req.body === "object" && req.body.event
+    ? req.body.event
+    : req.body;
+  if (!event || typeof event !== "object" || Array.isArray(event)) {
+    return res.status(400).json({ error: "Bad Request", message: "Request body must be an event object or { event }" });
+  }
+  const decision = guardrails.evaluate(req.tenant_id, event, { recordState: false });
+  return res.json(decision);
 });
 
 // ---------------------------------------------------------------------------
@@ -2101,4 +2201,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app };
+module.exports = { app, guardrails };
