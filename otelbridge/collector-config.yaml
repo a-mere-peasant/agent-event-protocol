@@ -1,15 +1,18 @@
-# OpenTelemetry Collector config for the AEP demo: OTLP in -> batch -> AEP out.
+# OpenTelemetry Collector config for bidirectional AEP <-> OTel pipelines.
 #
-# The `aep` exporter is a CUSTOM component; this config only works with a
-# Collector built via builder-config.yaml (ocb), not the prebuilt contrib image.
+# Defaults bind to loopback (127.0.0.1) for safety; override endpoints
+# explicitly when running inside an isolated container network.
 
 receivers:
   otlp:
     protocols:
       grpc:
-        endpoint: 0.0.0.0:4317
+        endpoint: 127.0.0.1:4317
       http:
-        endpoint: 0.0.0.0:4318
+        endpoint: 127.0.0.1:4318
+  aepotlp:
+    endpoint: 127.0.0.1:8788
+    webhook_secret: ${env:AEP_WEBHOOK_SECRET}
 
 processors:
   batch:
@@ -19,9 +22,11 @@ processors:
 exporters:
   aep:
     server_url: http://aep-server:8787
-    api_key: ${env:AEP_API_KEY}   # provisioned by the aep-bootstrap step
+    api_key: ${env:AEP_API_KEY}
+    hmac_secret: ${env:AEP_HMAC_SECRET}
     batch_size: 100
     flush_interval: 5s
+    emit_lifecycle: true
   debug:
     verbosity: detailed
 
@@ -31,6 +36,14 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [aep, debug]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [aep]
+    traces/from-aep:
+      receivers: [aepotlp]
+      processors: [batch]
+      exporters: [debug]
   telemetry:
     logs:
       level: info

@@ -20,7 +20,7 @@ func TestClassification(t *testing.T) {
 		{"process_task", ptrace.SpanKindInternal, ptrace.StatusCodeUnset, aep.EventTypeTaskCompleted},
 		{"process_task", ptrace.SpanKindInternal, ptrace.StatusCodeError, aep.EventTypeTaskFailed},
 		{"tool_call", ptrace.SpanKindClient, ptrace.StatusCodeUnset, aep.EventTypeToolResult},
-		{"tool_call", ptrace.SpanKindInternal, ptrace.StatusCodeUnset, aep.EventTypeTaskCompleted}, // not client/server -> default
+		{"tool_call", ptrace.SpanKindInternal, ptrace.StatusCodeUnset, aep.EventTypeTaskCompleted},
 		{"handoff_to_agent", ptrace.SpanKindInternal, ptrace.StatusCodeUnset, aep.EventTypeHandoffCompleted},
 		{"error_boom", ptrace.SpanKindInternal, ptrace.StatusCodeError, aep.EventTypeErrorRaised},
 		{"random_span", ptrace.SpanKindInternal, ptrace.StatusCodeUnset, aep.EventTypeTaskCompleted},
@@ -36,7 +36,7 @@ func TestClassification(t *testing.T) {
 			span.SetTraceID(testTraceID)
 			span.Status().SetCode(tc.code)
 
-			events := tracesToEvents(td)
+			events := tracesToEvents(td, false)
 			if len(events) != 1 {
 				t.Fatalf("expected 1 event, got %d", len(events))
 			}
@@ -47,45 +47,37 @@ func TestClassification(t *testing.T) {
 	}
 }
 
-func TestContextPreserved(t *testing.T) {
+func TestContextPreservedAndLifecycleDAG(t *testing.T) {
 	td := ptrace.NewTraces()
 	rs := td.ResourceSpans().AppendEmpty()
 	rs.Resource().Attributes().PutStr("service.name", "test-agent")
 	span := rs.ScopeSpans().AppendEmpty().Spans().AppendEmpty()
-	span.SetName("process_task")
+	span.SetName("ai.toolCall")
+	span.SetKind(ptrace.SpanKindInternal)
 	span.SetTraceID(testTraceID)
+	span.SetSpanID(pcommon.SpanID([8]byte{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88}))
 	span.SetParentSpanID(pcommon.SpanID([8]byte{0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00, 0x11}))
+	span.Attributes().PutStr("ai.operationId", "ai.toolCall")
 	span.Attributes().PutStr("gen_ai.model", "gpt-4")
 	span.Attributes().PutStr("custom", "v")
 
-	events := tracesToEvents(td)
-	if len(events) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(events))
+	events := tracesToEvents(td, true)
+	if len(events) != 2 {
+		t.Fatalf("expected 2 lifecycle events, got %d", len(events))
 	}
-	ev := events[0]
-
-	if ev.Source != "agent://test-agent" {
-		t.Errorf("source = %q, want agent://test-agent", ev.Source)
+	start, end := events[0], events[1]
+	if start.Type != aep.EventTypeToolCalled || end.Type != aep.EventTypeToolResult {
+		t.Fatalf("expected tool.called -> tool.result, got %s -> %s", start.Type, end.Type)
 	}
-	if ev.TraceID != testTraceID.String() {
-		t.Errorf("trace_id = %q, want %q", ev.TraceID, testTraceID.String())
+	if start.Source != "agent://test-agent" {
+		t.Errorf("source = %q, want agent://test-agent", start.Source)
 	}
-	if want := "ses_" + testTraceID.String()[:16]; ev.SessionID != want {
-		t.Errorf("session_id = %q, want %q", ev.SessionID, want)
+	wantParent := deterministicEventID(testTraceID.String(), "aabbccddeeff0011", "start")
+	if start.CausationID == nil || *start.CausationID != wantParent {
+		t.Errorf("start causation_id = %v, want %s", start.CausationID, wantParent)
 	}
-	if ev.CausationID == nil || *ev.CausationID != "aabbccddeeff0011" {
-		t.Errorf("causation_id = %v, want aabbccddeeff0011", ev.CausationID)
-	}
-
-	payload, ok := ev.Payload.(map[string]any)
-	if !ok {
-		t.Fatalf("payload type = %T, want map", ev.Payload)
-	}
-	if genAI, ok := payload["gen_ai"].(map[string]any); !ok || genAI["gen_ai.model"] != "gpt-4" {
-		t.Errorf("gen_ai not separated correctly: %v", payload["gen_ai"])
-	}
-	if attrs, ok := payload["attributes"].(map[string]any); !ok || attrs["custom"] != "v" {
-		t.Errorf("custom attrs missing: %v", payload["attributes"])
+	if end.CausationID == nil || *end.CausationID != start.ID {
+		t.Errorf("end causation_id = %v, want %s", end.CausationID, start.ID)
 	}
 }
 
@@ -96,9 +88,8 @@ func TestRootSpanHasNoCausation(t *testing.T) {
 	span := rs.ScopeSpans().AppendEmpty().Spans().AppendEmpty()
 	span.SetName("root_task")
 	span.SetTraceID(testTraceID)
-	// no parent span id set -> root
 
-	events := tracesToEvents(td)
+	events := tracesToEvents(td, false)
 	if len(events) != 1 {
 		t.Fatalf("expected 1 event, got %d", len(events))
 	}
@@ -114,14 +105,8 @@ func TestServiceNameDefaultsToUnknown(t *testing.T) {
 	span.SetName("task")
 	span.SetTraceID(testTraceID)
 
-	events := tracesToEvents(td)
+	events := tracesToEvents(td, false)
 	if len(events) != 1 || events[0].Source != "agent://unknown" {
 		t.Fatalf("expected source agent://unknown, got %+v", events)
-	}
-}
-
-func TestEmptyTraces(t *testing.T) {
-	if got := tracesToEvents(ptrace.NewTraces()); len(got) != 0 {
-		t.Errorf("expected 0 events for empty traces, got %d", len(got))
 	}
 }

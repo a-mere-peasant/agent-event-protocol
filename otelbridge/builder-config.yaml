@@ -20,6 +20,8 @@ dist:
 
 receivers:
   - gomod: go.opentelemetry.io/collector/receiver/otlpreceiver v0.96.0
+  - gomod: github.com/surpradhan/aep-otel-bridge v0.0.0
+    import: github.com/surpradhan/aep-otel-bridge/receivers/aepotlpreceiver
 
 processors:
   - gomod: go.opentelemetry.io/collector/processor/batchprocessor v0.96.0
