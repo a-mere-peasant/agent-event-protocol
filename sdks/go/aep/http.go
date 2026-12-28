@@ -9,8 +9,10 @@ import (
 	"time"
 )
 
-// HTTPResponse represents the raw response from an AEP server HTTP request,
-// including status code, body, and headers.
+// MaxResponseBytes caps HTTP response reads to protect callers against OOM.
+const MaxResponseBytes = 10 << 20 // 10 MiB
+
+// HTTPResponse represents the raw response from an AEP server HTTP request.
 type HTTPResponse struct {
 	StatusCode int
 	Body       []byte
@@ -25,7 +27,6 @@ type EmitResponse struct {
 }
 
 // SessionResponse represents session metadata from GET /sessions/{id}.
-// Fields mirror the server's session shape (src/db formatSession).
 type SessionResponse struct {
 	SessionID       string  `json:"session_id"`
 	TraceID         string  `json:"trace_id"`
@@ -37,13 +38,42 @@ type SessionResponse struct {
 	UpdatedAt       string  `json:"updated_at"`
 }
 
-// HandleResponse processes an HTTP response and returns an error if appropriate.
-func HandleResponse(resp *http.Response) (*HTTPResponse, error) {
-	defer resp.Body.Close()
+func extractErrorFields(body []byte) (string, []string) {
+	var errData map[string]any
+	if err := json.Unmarshal(body, &errData); err != nil {
+		return "", nil
+	}
+	var msg string
+	for _, key := range []string{"message", "detail", "error"} {
+		if s, ok := errData[key].(string); ok && s != "" {
+			msg = s
+			break
+		}
+	}
+	var errs []string
+	if raw, ok := errData["errors"].([]any); ok {
+		for _, item := range raw {
+			if s, ok := item.(string); ok {
+				errs = append(errs, s)
+			}
+		}
+	}
+	return msg, errs
+}
 
-	body, err := io.ReadAll(resp.Body)
+// HandleResponse reads a bounded HTTP response and maps non-2xx statuses to typed AEP errors.
+func HandleResponse(resp *http.Response) (*HTTPResponse, error) {
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+		_ = resp.Body.Close()
+	}()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
 	if err != nil {
 		return nil, NewConnectionError("failed to read response body", err)
+	}
+	if int64(len(body)) > MaxResponseBytes {
+		return nil, NewServerError("response body exceeds maximum allowed size", resp.StatusCode, nil)
 	}
 
 	httpResp := &HTTPResponse{
@@ -52,83 +82,79 @@ func HandleResponse(resp *http.Response) (*HTTPResponse, error) {
 		Headers:    resp.Header,
 	}
 
-	// Handle success and error responses
-	switch resp.StatusCode {
-	case http.StatusAccepted:
-		// 202 Accepted is expected for POST /events
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated ||
+		resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent {
 		return httpResp, nil
-	case http.StatusUnauthorized:
-		return httpResp, NewAuthError("unauthorized", nil)
-	case http.StatusNotFound:
-		return httpResp, NewNotFoundError("resource not found", nil)
-	case http.StatusUnprocessableEntity:
-		// 422 Unprocessable Entity for schema validation errors
-		var errMsg string
-		var errData map[string]any
-		if err := json.Unmarshal(body, &errData); err == nil {
-			if msg, ok := errData["message"].(string); ok {
-				errMsg = msg
-			}
+	}
+
+	errMsg, errList := extractErrorFields(body)
+
+	switch resp.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		if errMsg == "" {
+			errMsg = "authentication failed"
 		}
+		return httpResp, NewAuthError(errMsg, nil)
+	case http.StatusNotFound:
+		if errMsg == "" {
+			errMsg = "resource not found"
+		}
+		return httpResp, NewNotFoundError(errMsg, nil)
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		if errMsg == "" {
 			errMsg = "event schema validation failed"
 		}
-		return httpResp, NewValidationError(errMsg, nil)
+		ve := NewValidationError(errMsg, nil)
+		ve.Errors = errList
+		return httpResp, ve
 	case http.StatusTooManyRequests:
 		retryAfter := ParseRetryAfter(resp.Header.Get("Retry-After"))
-		return httpResp, NewRateLimitError("rate limit exceeded", retryAfter, nil)
-	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable:
-		return httpResp, NewServerError("server error", resp.StatusCode, nil)
+		if errMsg == "" {
+			errMsg = "rate limit exceeded"
+		}
+		return httpResp, NewRateLimitError(errMsg, retryAfter, nil)
 	}
 
-	// 400-level errors (except those handled above)
 	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
-		var errMsg string
-		var errData map[string]any
-		if err := json.Unmarshal(body, &errData); err == nil {
-			if msg, ok := errData["message"].(string); ok {
-				errMsg = msg
-			}
-		}
 		if errMsg == "" {
 			errMsg = string(body)
 		}
-		return httpResp, NewValidationError(errMsg, nil)
+		ve := NewValidationError(errMsg, nil)
+		ve.Errors = errList
+		return httpResp, ve
 	}
 
-	// 500-level errors
 	if resp.StatusCode >= 500 {
-		return httpResp, NewServerError("server error", resp.StatusCode, nil)
+		if errMsg == "" {
+			errMsg = "server error"
+		}
+		return httpResp, NewServerError(errMsg, resp.StatusCode, nil)
 	}
 
 	return httpResp, nil
 }
 
-// ParseRetryAfter parses the Retry-After header and returns seconds.
-// Supports both integer (seconds) and HTTP-date formats.
+// ParseRetryAfter parses Retry-After (integer seconds or HTTP-date).
+// Negative values and missing/unparseable headers return 0.
 func ParseRetryAfter(retryAfter string) int {
-	if retryAfter == "" {
-		return 60 // Default to 60 seconds
-	}
-
 	trimmed := strings.TrimSpace(retryAfter)
-
-	// Try to parse as integer (seconds)
+	if trimmed == "" {
+		return 0
+	}
 	if secs, err := strconv.Atoi(trimmed); err == nil {
+		if secs < 0 {
+			return 0
+		}
 		return secs
 	}
-
-	// Try to parse as HTTP-date (RFC 1123)
 	if t, err := http.ParseTime(trimmed); err == nil {
 		duration := time.Until(t)
 		if duration < 0 {
-			return 0 // Date is in the past
+			return 0
 		}
 		return int(duration.Seconds())
 	}
-
-	// Default to 60 seconds if parsing fails
-	return 60
+	return 0
 }
 
 // UnmarshalEmitResponse unmarshals an emit response.

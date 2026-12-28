@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -16,24 +17,31 @@ func main() {
 		os.Exit(1)
 	}
 
-	cmd := os.Args[1]
-
-	switch cmd {
+	switch os.Args[1] {
 	case "emit":
 		handleEmit(os.Args[2:])
 	case "session":
 		handleSession(os.Args[2:])
 	case "validate":
 		handleValidate(os.Args[2:])
+	case "audit-verify":
+		handleAuditVerify(os.Args[2:])
 	case "health":
 		handleHealth(os.Args[2:])
-	case "help":
+	case "help", "-h", "--help":
 		printUsage()
 	default:
-		fmt.Fprintf(os.Stderr, "Unknown command: %s\n", cmd)
+		fmt.Fprintf(os.Stderr, "Unknown command: %s\n", os.Args[1])
 		printUsage()
 		os.Exit(1)
 	}
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }
 
 func handleEmit(args []string) {
@@ -42,10 +50,12 @@ func handleEmit(args []string) {
 	eventType := fs.String("type", "", "Event type (required)")
 	sessionID := fs.String("session", "", "Session ID (required)")
 	traceID := fs.String("trace", "", "Trace ID (required)")
-	serverURL := fs.String("server", aep.DefaultServerURL, "AEP server URL")
-	apiKey := fs.String("key", "", "API key (optional)")
+	payloadStr := fs.String("payload", "{}", "JSON payload object")
+	hmacSecret := fs.String("hmac-secret", os.Getenv("AEP_HMAC_SECRET"), "HMAC secret for v2 signing (optional)")
+	serverURL := fs.String("server", envOrDefault("AEP_INGEST_URL", aep.DefaultServerURL), "AEP server URL")
+	apiKey := fs.String("key", os.Getenv("AEP_API_KEY"), "API key (defaults to AEP_API_KEY)")
 
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	if *source == "" || *eventType == "" || *sessionID == "" || *traceID == "" {
 		fmt.Fprintln(os.Stderr, "Error: --source, --type, --session, and --trace are required")
@@ -53,42 +63,40 @@ func handleEmit(args []string) {
 		os.Exit(1)
 	}
 
-	event, err := aep.CreateEvent(
-		*source,
-		aep.EventType(*eventType),
-		*sessionID,
-		*traceID,
-		map[string]interface{}{},
-		nil,
-	)
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(*payloadStr), &payload); err != nil {
+		log.Fatalf("Invalid --payload JSON: %v", err)
+	}
+
+	event, err := aep.CreateEvent(*source, aep.EventType(*eventType), *sessionID, *traceID, payload, nil)
 	if err != nil {
 		log.Fatalf("Failed to create event: %v", err)
 	}
 
 	client := aep.NewClientWithURL(*serverURL)
+	defer client.Close()
 	if *apiKey != "" {
 		client.SetAPIKey(*apiKey)
 	}
+	if *hmacSecret != "" {
+		client.SetHMACSecret(*hmacSecret)
+	}
 
-	ctx := context.Background()
-	resp, err := client.Emit(ctx, event)
+	resp, err := client.Emit(context.Background(), event)
 	if err != nil {
 		log.Fatalf("Failed to emit event: %v", err)
 	}
 
-	fmt.Printf("Event emitted successfully!\n")
-	fmt.Printf("ID: %s\n", resp.ID)
-	fmt.Printf("Accepted: %v\n", resp.Accepted)
-	fmt.Printf("Duplicate: %v\n", resp.Duplicate)
+	fmt.Printf("Event emitted successfully!\nID: %s\nAccepted: %v\nDuplicate: %v\n", resp.ID, resp.Accepted, resp.Duplicate)
 }
 
 func handleSession(args []string) {
 	fs := flag.NewFlagSet("session", flag.ExitOnError)
 	sessionID := fs.String("id", "", "Session ID (required)")
-	serverURL := fs.String("server", aep.DefaultServerURL, "AEP server URL")
-	apiKey := fs.String("key", "", "API key (optional)")
+	serverURL := fs.String("server", envOrDefault("AEP_INGEST_URL", aep.DefaultServerURL), "AEP server URL")
+	apiKey := fs.String("key", os.Getenv("AEP_API_KEY"), "API key (defaults to AEP_API_KEY)")
 
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	if *sessionID == "" {
 		fmt.Fprintln(os.Stderr, "Error: --id is required")
@@ -97,29 +105,24 @@ func handleSession(args []string) {
 	}
 
 	client := aep.NewClientWithURL(*serverURL)
+	defer client.Close()
 	if *apiKey != "" {
 		client.SetAPIKey(*apiKey)
 	}
 
-	ctx := context.Background()
-	session, err := client.GetSession(ctx, *sessionID)
+	session, err := client.GetSession(context.Background(), *sessionID)
 	if err != nil {
 		log.Fatalf("Failed to get session: %v", err)
 	}
 
-	fmt.Printf("Session: %s\n", session.SessionID)
-	fmt.Printf("Trace ID: %s\n", session.TraceID)
-	fmt.Printf("Source: %s\n", session.Source)
-	fmt.Printf("Event Count: %d\n", session.EventCount)
-	fmt.Printf("Started At: %s\n", session.StartedAt)
-	fmt.Printf("Updated At: %s\n", session.UpdatedAt)
+	fmt.Printf("Session: %s\nTrace ID: %s\nSource: %s\nEvent Count: %d\nStarted At: %s\nUpdated At: %s\n",
+		session.SessionID, session.TraceID, session.Source, session.EventCount, session.StartedAt, session.UpdatedAt)
 }
 
 func handleValidate(args []string) {
 	fs := flag.NewFlagSet("validate", flag.ExitOnError)
 	filePath := fs.String("file", "", "Event JSON file (required)")
-
-	fs.Parse(args)
+	_ = fs.Parse(args)
 
 	if *filePath == "" {
 		fmt.Fprintln(os.Stderr, "Error: --file is required")
@@ -127,32 +130,77 @@ func handleValidate(args []string) {
 		os.Exit(1)
 	}
 
-	// This is a placeholder for now
-	fmt.Fprintf(os.Stderr, "validate command is not yet implemented\n")
-	os.Exit(1)
+	data, err := os.ReadFile(*filePath)
+	if err != nil {
+		log.Fatalf("Failed to read file: %v", err)
+	}
+	var event aep.Event
+	if err := json.Unmarshal(data, &event); err != nil {
+		fmt.Fprintf(os.Stderr, "Invalid JSON: %v\n", err)
+		os.Exit(1)
+	}
+
+	res, err := aep.ValidateEvent(&event)
+	if err != nil {
+		log.Fatalf("Validation error: %v", err)
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintf(os.Stderr, "%s\n", w)
+	}
+	if !res.Valid {
+		for _, e := range res.Errors {
+			fmt.Fprintf(os.Stderr, "ERROR: %s\n", e)
+		}
+		os.Exit(1)
+	}
+	fmt.Println("VALID")
+}
+
+func handleAuditVerify(args []string) {
+	fs := flag.NewFlagSet("audit-verify", flag.ExitOnError)
+	filePath := fs.String("file", "", "Audit bundle JSON file (required)")
+	secret := fs.String("secret", os.Getenv("AUDIT_SIGNING_SECRET"), "Audit signing secret")
+	_ = fs.Parse(args)
+
+	if *filePath == "" || *secret == "" {
+		fmt.Fprintln(os.Stderr, "Error: --file and --secret (or AUDIT_SIGNING_SECRET) are required")
+		fs.PrintDefaults()
+		os.Exit(1)
+	}
+
+	data, err := os.ReadFile(*filePath)
+	if err != nil {
+		log.Fatalf("Failed to read audit bundle: %v", err)
+	}
+	res, err := aep.VerifyAuditBundleJSON(data, *secret)
+	if err != nil {
+		log.Fatalf("Invalid bundle JSON: %v", err)
+	}
+	out, _ := json.MarshalIndent(res, "", "  ")
+	fmt.Println(string(out))
+	if !res.Valid {
+		os.Exit(1)
+	}
 }
 
 func handleHealth(args []string) {
 	fs := flag.NewFlagSet("health", flag.ExitOnError)
-	serverURL := fs.String("server", aep.DefaultServerURL, "AEP server URL")
-
-	fs.Parse(args)
+	serverURL := fs.String("server", envOrDefault("AEP_INGEST_URL", aep.DefaultServerURL), "AEP server URL")
+	_ = fs.Parse(args)
 
 	client := aep.NewClientWithURL(*serverURL)
+	defer client.Close()
 
-	ctx := context.Background()
-	healthy, err := client.GetHealth(ctx)
+	healthy, err := client.GetHealth(context.Background())
 	if err != nil {
 		log.Fatalf("Health check failed: %v", err)
 	}
-
 	if healthy {
 		fmt.Println("Server is healthy")
 		os.Exit(0)
-	} else {
-		fmt.Println("Server is not healthy")
-		os.Exit(1)
 	}
+	fmt.Println("Server is not healthy")
+	os.Exit(1)
 }
 
 func printUsage() {
@@ -162,12 +210,11 @@ Usage:
   aep-go <command> [options]
 
 Commands:
-  emit      Emit an event
-  session   Get session information
-  validate  Validate event file
-  health    Check server health
-  help      Show this help message
-
-Options vary by command. Use "aep-go <command> -h" for details.
+  emit          Emit an event (--payload, --hmac-secret, AEP_API_KEY supported)
+  session       Get session information
+  validate      Validate event JSON file against embedded schemas
+  audit-verify  Verify a signed audit bundle offline
+  health        Check server health
+  help          Show this help message
 `)
 }

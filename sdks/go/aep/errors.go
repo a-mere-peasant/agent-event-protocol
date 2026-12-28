@@ -23,6 +23,7 @@ func (e *AEPError) Unwrap() error {
 // ErrValidation is returned when event validation fails.
 type ErrValidation struct {
 	*AEPError
+	Errors []string
 }
 
 // ErrAuth is returned when authentication fails (401).

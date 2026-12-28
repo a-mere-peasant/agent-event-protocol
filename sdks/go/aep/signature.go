@@ -1,10 +1,12 @@
 package aep
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -255,9 +257,37 @@ func canonicalJSONFiltered(v any, keySet map[string]bool) string {
 	return canonicalValue(v, keySet)
 }
 
+func utf16Less(a, b string) bool {
+	ua := utf16Encode(a)
+	ub := utf16Encode(b)
+	n := len(ua)
+	if len(ub) < n {
+		n = len(ub)
+	}
+	for i := 0; i < n; i++ {
+		if ua[i] != ub[i] {
+			return ua[i] < ub[i]
+		}
+	}
+	return len(ua) < len(ub)
+}
+
+func utf16Encode(s string) []uint16 {
+	out := make([]uint16, 0, len(s))
+	for _, r := range s {
+		if r <= 0xFFFF {
+			out = append(out, uint16(r))
+		} else {
+			r -= 0x10000
+			out = append(out, uint16(0xD800+(r>>10)), uint16(0xDC00+(r&0x3FF)))
+		}
+	}
+	return out
+}
+
 // canonicalValue is the shared recursive serializer. If keySet is non-nil it acts
 // as a key whitelist applied at every object level (v1); if nil, all keys are
-// kept (v2). Object keys are emitted in sorted order in both cases.
+// kept (v2). Object keys are emitted in UTF-16 code-unit sorted order (RFC 8785).
 func canonicalValue(v any, keySet map[string]bool) string {
 	switch val := v.(type) {
 	case map[string]any:
@@ -267,18 +297,32 @@ func canonicalValue(v any, keySet map[string]bool) string {
 				keys = append(keys, k)
 			}
 		}
-		sort.Strings(keys)
+		sort.Slice(keys, func(i, j int) bool { return utf16Less(keys[i], keys[j]) })
 
-		var parts []string
+		parts := make([]string, 0, len(keys))
 		for _, k := range keys {
 			parts = append(parts, ecmaQuote(k)+":"+canonicalValue(val[k], keySet))
 		}
 		return "{" + strings.Join(parts, ",") + "}"
 
+	case map[string]string:
+		m := make(map[string]any, len(val))
+		for k, s := range val {
+			m[k] = s
+		}
+		return canonicalValue(m, keySet)
+
 	case []any:
 		parts := make([]string, 0, len(val))
 		for _, item := range val {
 			parts = append(parts, canonicalValue(item, keySet))
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+
+	case []string:
+		parts := make([]string, 0, len(val))
+		for _, s := range val {
+			parts = append(parts, ecmaQuote(s))
 		}
 		return "[" + strings.Join(parts, ",") + "]"
 
@@ -291,6 +335,26 @@ func canonicalValue(v any, keySet map[string]bool) string {
 	case float64:
 		return ecmaFormatFloat(val)
 
+	case float32:
+		return ecmaFormatFloat(float64(val))
+
+	case int:
+		return ecmaFormatFloat(float64(val))
+	case int64:
+		if val >= -9007199254740991 && val <= 9007199254740991 {
+			return fmt.Sprintf("%d", val)
+		}
+		return ecmaFormatFloat(float64(val))
+	case int32:
+		return fmt.Sprintf("%d", val)
+	case uint:
+		return ecmaFormatFloat(float64(val))
+	case uint64:
+		if val <= 9007199254740991 {
+			return fmt.Sprintf("%d", val)
+		}
+		return ecmaFormatFloat(float64(val))
+
 	case bool:
 		if val {
 			return "true"
@@ -301,9 +365,43 @@ func canonicalValue(v any, keySet map[string]bool) string {
 		return "null"
 
 	default:
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(v); err == nil {
+			dec := json.NewDecoder(bytes.NewReader(buf.Bytes()))
+			dec.UseNumber()
+			var normalized any
+			if err := dec.Decode(&normalized); err == nil {
+				return canonicalValue(normalized, keySet)
+			}
+		}
 		b, _ := json.Marshal(v)
 		return string(b)
 	}
+}
+
+// VerifyWebhookSignature verifies an outbound AEP webhook X-AEP-Signature header
+// in constant time. Accepts either "hmac-sha256=<base64>" or bare "<base64>".
+func VerifyWebhookSignature(rawBody []byte, headerValue, secret string) bool {
+	if secret == "" || headerValue == "" {
+		return false
+	}
+	provided := strings.TrimSpace(headerValue)
+	if len(provided) >= 12 && strings.EqualFold(provided[:12], "hmac-sha256=") {
+		provided = provided[12:]
+	}
+	if provided == "" {
+		return false
+	}
+	providedBytes, err := base64.StdEncoding.DecodeString(provided)
+	if err != nil || len(providedBytes) != sha256.Size {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(rawBody)
+	expected := mac.Sum(nil)
+	return hmac.Equal(expected, providedBytes)
 }
 
 const hexDigits = "0123456789abcdef"
