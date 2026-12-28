@@ -25,7 +25,9 @@ RUN builder --config builder-config.yaml
 # to read the bootstrapped API key; glibc matches the golang:1.24 build image
 # (the collector is built with cgo, so a musl/alpine runtime would not load it).
 FROM debian:bookworm-slim
+RUN groupadd --system --gid 65532 aep && useradd --system --uid 65532 --gid 65532 --no-create-home aep
 COPY --from=build /src/otelbridge/_build/aep-collector /aep-collector
 COPY otelbridge/collector-config.yaml /etc/collector-config.yaml
+USER 65532:65532
 ENTRYPOINT ["/aep-collector"]
 CMD ["--config", "/etc/collector-config.yaml"]
