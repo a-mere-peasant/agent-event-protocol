@@ -30,6 +30,7 @@
 
 const WINDOW_MS = 60_000; // 1 minute
 const MAX_RPM   = parseInt(process.env.RATE_LIMIT_RPM ?? "300", 10);
+const MAX_WINDOWS_SIZE = 50_000;
 
 // Map: api_key_id → { count: number, resetAt: number (ms timestamp) }
 const windows = new Map();
@@ -62,6 +63,15 @@ function ingestRateLimit(req, res, next) {
   let entry = windows.get(keyId);
 
   if (!entry || now >= entry.resetAt) {
+    if (!entry && windows.size >= MAX_WINDOWS_SIZE) {
+      for (const [id, existing] of windows) {
+        if (now >= existing.resetAt) windows.delete(id);
+      }
+      if (windows.size >= MAX_WINDOWS_SIZE) {
+        const oldest = windows.keys().next().value;
+        if (oldest !== undefined) windows.delete(oldest);
+      }
+    }
     entry = { count: 0, resetAt: now + WINDOW_MS };
     windows.set(keyId, entry);
   }

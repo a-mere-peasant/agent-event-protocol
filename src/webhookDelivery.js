@@ -47,6 +47,7 @@ const { buildSignatureHeader, HEADER: SIGNATURE_HEADER } = require("./webhookSig
 const HARD_MAX_RETRIES = 10;
 const HARD_MAX_TIMEOUT_MS = 30000;
 const HARD_MAX_CONCURRENT = 100;
+const HARD_MAX_QUEUE = 10000;
 const MAX_PAYLOAD_BYTES = 256 * 1024; // generous ceiling for a single event envelope
 
 /** True when WEBHOOKS_ENABLED is a truthy value (1/true/yes/on, any case). */
@@ -72,6 +73,7 @@ function getConfig() {
     maxRetries: intEnv("WEBHOOK_MAX_RETRIES", 4, 0, HARD_MAX_RETRIES),
     timeoutMs: intEnv("WEBHOOK_TIMEOUT_MS", 5000, 100, HARD_MAX_TIMEOUT_MS),
     maxConcurrent: intEnv("WEBHOOK_MAX_CONCURRENT", 10, 1, HARD_MAX_CONCURRENT),
+    maxQueue: intEnv("WEBHOOK_MAX_QUEUE", 1000, 1, HARD_MAX_QUEUE),
     backoffBaseMs: intEnv("WEBHOOK_BACKOFF_BASE_MS", 1000, 1, 60000),
     backoffMaxMs: intEnv("WEBHOOK_BACKOFF_MAX_MS", 30000, 1, 300000),
     backoffFactor: 2
@@ -201,7 +203,10 @@ function defaultHttpPost(urlStr, body, { timeoutMs, headers, allowlist }) {
 function defaultDeps() {
   return {
     httpPost: defaultHttpPost,
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    sleep: (ms) => new Promise((r) => {
+      const t = setTimeout(r, ms);
+      if (t && typeof t.unref === "function") t.unref();
+    }),
     now: () => new Date()
   };
 }
@@ -242,10 +247,8 @@ async function deliverOnce(targetUrl, body, deps, config, allowlist, extraHeader
       permanent: !isRetryableStatus(statusCode)
     };
   } catch (err) {
-    // Network error / timeout / SSRF-from-guarded-lookup. The SSRF case is
-    // effectively permanent, but treating it as transient only costs a few
-    // bounded retries that will fail identically — kept simple on purpose.
-    return { ok: false, statusCode: null, error: String(err.message || err), permanent: false };
+    const msg = String(err.message || err);
+    return { ok: false, statusCode: null, error: msg, permanent: msg.startsWith("ssrf:") };
   }
 }
 
@@ -280,9 +283,17 @@ async function deliverWithRetries(targetUrl, body, deps, config, allowlist, extr
 // Global concurrency bound (a tiny async semaphore)
 // ---------------------------------------------------------------------------
 
+class QueueFullError extends Error {
+  constructor(message = "delivery queue full") {
+    super(message);
+    this.name = "QueueFullError";
+  }
+}
+
 class Semaphore {
-  constructor(max) {
+  constructor(max, maxQueue = HARD_MAX_QUEUE) {
     this.max = Math.max(1, max);
+    this.maxQueue = Math.max(1, maxQueue);
     this.active = 0;
     this.queue = [];
   }
@@ -290,6 +301,9 @@ class Semaphore {
     if (this.active < this.max) {
       this.active += 1;
       return;
+    }
+    if (this.queue.length >= this.maxQueue) {
+      throw new QueueFullError("delivery queue full");
     }
     await new Promise((resolve) => this.queue.push(resolve));
     this.active += 1;
@@ -303,10 +317,12 @@ class Semaphore {
 
 let _semaphore = null;
 let _semaphoreMax = null;
-function getSemaphore(maxConcurrent) {
-  if (!_semaphore || _semaphoreMax !== maxConcurrent) {
-    _semaphore = new Semaphore(maxConcurrent);
+let _semaphoreMaxQueue = null;
+function getSemaphore(maxConcurrent, maxQueue = HARD_MAX_QUEUE) {
+  if (!_semaphore || _semaphoreMax !== maxConcurrent || _semaphoreMaxQueue !== maxQueue) {
+    _semaphore = new Semaphore(maxConcurrent, maxQueue);
     _semaphoreMax = maxConcurrent;
+    _semaphoreMaxQueue = maxQueue;
   }
   return _semaphore;
 }
@@ -332,7 +348,7 @@ async function dispatchEvent(event, tenantId, overrides = {}) {
   const deps = overrides.deps || defaultDeps();
   const config = overrides.config || getConfig();
   const allowlist = overrides.allowlist !== undefined ? overrides.allowlist : webhookAllowlist();
-  const sem = getSemaphore(config.maxConcurrent);
+  const sem = getSemaphore(config.maxConcurrent, config.maxQueue ?? HARD_MAX_QUEUE);
 
   let webhooks;
   try {
@@ -347,11 +363,44 @@ async function dispatchEvent(event, tenantId, overrides = {}) {
 
   const results = await Promise.all(
     matched.map(async (webhook) => {
-      await sem.acquire();
+      let acquired = false;
       try {
+        await sem.acquire();
+        acquired = true;
         return await deliverToWebhook(event, webhook, tenantId, store, deps, config, allowlist);
+      } catch (err) {
+        if (err instanceof QueueFullError) {
+          const deliveryId = `wd_${crypto.randomUUID().replace(/-/g, "")}`;
+          const nowIso = deps.now().toISOString();
+          try {
+            await store.createWebhookDelivery({
+              id: deliveryId,
+              webhookId: webhook.id,
+              tenantId,
+              eventId: event.id,
+              eventType: event.type,
+              status: "failed",
+              attempts: 0,
+              lastStatusCode: null,
+              lastError: "delivery queue full",
+              createdAt: nowIso,
+              updatedAt: nowIso
+            });
+          } catch (dbErr) {
+            logger.debug({ err: dbErr, webhook_id: webhook.id }, "webhook queue-full record failed");
+          }
+          return {
+            delivery_id: deliveryId,
+            webhook_id: webhook.id,
+            status: "failed",
+            attempts: 0,
+            last_status_code: null,
+            last_error: "delivery queue full"
+          };
+        }
+        throw err;
       } finally {
-        sem.release();
+        if (acquired) sem.release();
       }
     })
   );
@@ -362,6 +411,7 @@ async function dispatchEvent(event, tenantId, overrides = {}) {
 async function deliverToWebhook(event, webhook, tenantId, store, deps, config, allowlist) {
   const deliveryId = `wd_${crypto.randomUUID().replace(/-/g, "")}`;
   const startedAt = deps.now().toISOString();
+  let created = false;
   try {
     await store.createWebhookDelivery({
       id: deliveryId,
@@ -376,6 +426,7 @@ async function deliverToWebhook(event, webhook, tenantId, store, deps, config, a
       createdAt: startedAt,
       updatedAt: startedAt
     });
+    created = true;
 
     // Serialize the body in the canonical (key-sorted) form so the exact bytes
     // sent are deterministic and a receiver can verify by HMAC-ing the raw body.
@@ -410,8 +461,20 @@ async function deliverToWebhook(event, webhook, tenantId, store, deps, config, a
     });
     return { delivery_id: deliveryId, webhook_id: webhook.id, ...result };
   } catch (err) {
+    const msg = String(err.message || err);
+    if (created) {
+      try {
+        await store.updateWebhookDelivery(deliveryId, tenantId, {
+          status: "failed",
+          attempts: 0,
+          last_status_code: null,
+          last_error: msg,
+          updated_at: deps.now().toISOString()
+        });
+      } catch (_) {}
+    }
     logger.debug({ err, webhook_id: webhook.id }, "webhook delivery failed unexpectedly");
-    return { delivery_id: deliveryId, webhook_id: webhook.id, status: "failed", error: String(err.message || err) };
+    return { delivery_id: deliveryId, webhook_id: webhook.id, status: "failed", error: msg };
   }
 }
 
@@ -444,5 +507,7 @@ module.exports = {
   deliverOnce,
   deliverWithRetries,
   Semaphore,
-  MAX_PAYLOAD_BYTES
+  QueueFullError,
+  MAX_PAYLOAD_BYTES,
+  HARD_MAX_QUEUE
 };

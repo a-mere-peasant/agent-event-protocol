@@ -99,6 +99,8 @@ const MAX_SSE_PER_TENANT = parseInt(process.env.MAX_SSE_PER_TENANT || '100', 10)
 // Each ticket is a random UUID valid for 30 s and consumed on first use.
 // ---------------------------------------------------------------------------
 const SSE_TICKET_TTL_MS = 30_000;
+const MAX_SSE_TICKETS = 5000;
+const ADMIN_SSE_BUCKET = "__admin__";
 const sseTickets = new Map(); // ticket → { tenantId, isAdmin, expiresAt }
 
 // Sweep expired-but-unconsumed tickets every 60 s so the Map does not grow
@@ -1353,11 +1355,22 @@ app.get("/metrics/prometheus", requireMetricsAuth, async (_req, res) => {
 // POST /auth/sse-ticket — exchange an API key / dashboard token for a short-lived
 // one-time SSE ticket so the long-lived credential never appears in the stream URL.
 v1.post("/auth/sse-ticket", requireReadAccess, (req, res) => {
+  const now = Date.now();
+  if (sseTickets.size >= MAX_SSE_TICKETS) {
+    for (const [k, v] of sseTickets) {
+      if (now > v.expiresAt) sseTickets.delete(k);
+    }
+    while (sseTickets.size >= MAX_SSE_TICKETS) {
+      const oldest = sseTickets.keys().next().value;
+      if (oldest === undefined) break;
+      sseTickets.delete(oldest);
+    }
+  }
   const ticket = crypto.randomUUID();
   sseTickets.set(ticket, {
     tenantId:  req.tenant_id,
     isAdmin:   req.is_admin || false,
-    expiresAt: Date.now() + SSE_TICKET_TTL_MS
+    expiresAt: now + SSE_TICKET_TTL_MS
   });
   return res.status(200).json({ ticket, expires_in: SSE_TICKET_TTL_MS / 1000 });
 });
@@ -1365,7 +1378,7 @@ v1.post("/auth/sse-ticket", requireReadAccess, (req, res) => {
 // GET /stream — Server-Sent Events endpoint for real-time dashboard updates
 // Enforces connection limits: global and per-tenant
 v1.get("/stream", requireSseAccess, (req, res) => {
-  const tenantId = req.tenant_id || "default";
+  const tenantId = req.is_admin && !req.tenant_id ? ADMIN_SSE_BUCKET : (req.tenant_id || "default");
 
   // ATOMIC: Create connection ID and reserve slot BEFORE any limit checks
   // This prevents TOCTOU (time-of-check, time-of-use) race conditions by ensuring
@@ -1432,9 +1445,13 @@ v1.get("/stream", requireSseAccess, (req, res) => {
 
   // Track whether cleanup has been done to prevent double-free
   let cleaned = false;
+  let heartbeat = null;
+  let idleTimer = null;
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
+    if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
+    if (idleTimer) { clearInterval(idleTimer); idleTimer = null; }
     const clientMap = sseClients.get(tenantId);
     if (clientMap) {
       clientMap.delete(connectionId);
@@ -1446,41 +1463,41 @@ v1.get("/stream", requireSseAccess, (req, res) => {
   let lastActivityAt = Date.now();
   const IDLE_TIMEOUT_MS = 90_000;
 
-  const heartbeat = setInterval(() => {
+  heartbeat = setInterval(() => {
+    if (res.writableEnded || res.destroyed) {
+      cleanup();
+      return;
+    }
     try {
       res.write(": heartbeat\n\n");
       lastActivityAt = Date.now();
     } catch (_) {
-      clearInterval(heartbeat);
-      clearTimeout(idleTimer);
       cleanup();
     }
   }, 15000);
+  if (typeof heartbeat.unref === "function") heartbeat.unref();
 
   // Timeout to close connections with no activity for 90 seconds
-  const idleTimer = setInterval(() => {
+  idleTimer = setInterval(() => {
     const idleMs = Date.now() - lastActivityAt;
     if (idleMs >= IDLE_TIMEOUT_MS) {
       try { res.end(); } catch (_) {}
-      clearInterval(heartbeat);
-      clearInterval(idleTimer);
       cleanup();
       logger.debug({ tenant_id: tenantId, connection_id: connectionId }, "SSE connection closed due to idle timeout");
     }
   }, 15000);
+  if (typeof idleTimer.unref === "function") idleTimer.unref();
 
   res.aepTenantId = tenantId;
   res.aepConnectionId = connectionId;
 
   req.on("close", () => {
-    clearInterval(heartbeat);
-    clearInterval(idleTimer);
     cleanup();
     logger.debug({ tenant_id: tenantId, connection_id: connectionId }, "SSE client disconnected");
   });
 
   logger.debug(
-    { tenant_id: tenantId, connection_id: connectionId, tenant_connections: tenantConnectionCount + 1 },
+    { tenant_id: tenantId, connection_id: connectionId, tenant_connections: tenantConnectionCount },
     "SSE client connected"
   );
 });
@@ -1619,18 +1636,22 @@ function broadcastSse(eventName, data, senderTenantId) {
   if (!sseClients.size) return;
   const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
 
-  // Determine which tenants should receive this broadcast
-  // - If senderTenantId is null: broadcast to ALL tenants (admin event)
-  // - If senderTenantId is specified: broadcast only to that tenant's clients
+  // Determine which buckets should receive this broadcast:
+  // - If senderTenantId is null/undefined: broadcast to ALL connected clients
+  // - Otherwise: deliver to the sender's tenant bucket AND any admin dashboard clients
   const targetTenants = senderTenantId === null || senderTenantId === undefined
     ? Array.from(sseClients.keys())
-    : [senderTenantId];
+    : Array.from(new Set([senderTenantId, ADMIN_SSE_BUCKET]));
 
   for (const tenantId of targetTenants) {
     const clientMap = sseClients.get(tenantId);
     if (!clientMap) continue;
 
     for (const [connectionId, client] of clientMap) {
+      if (client.writableEnded || client.destroyed) {
+        clientMap.delete(connectionId);
+        continue;
+      }
       try {
         client.write(payload);
       } catch (_) {
@@ -1643,6 +1664,16 @@ function broadcastSse(eventName, data, senderTenantId) {
       sseClients.delete(tenantId);
     }
   }
+}
+
+function closeAllSseConnections() {
+  for (const clientMap of sseClients.values()) {
+    for (const client of clientMap.values()) {
+      try { client.end(); } catch (_) {}
+    }
+    clientMap.clear();
+  }
+  sseClients.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -1963,6 +1994,7 @@ if (require.main === module) {
       function shutdown(signal) {
         logger.info({ signal }, "graceful shutdown initiated");
 
+        closeAllSseConnections();
         httpServer.close(async () => {
           logger.info("HTTP server closed — all in-flight requests drained");
           try {
@@ -1990,4 +2022,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app };
+module.exports = { app, closeAllSseConnections };

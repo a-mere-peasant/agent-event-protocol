@@ -74,6 +74,7 @@ function isBlockedIPv4(ip) {
     inV4Cidr(n, "192.0.0.0", 24) ||     // IETF protocol assignments
     inV4Cidr(n, "192.168.0.0", 16) ||   // RFC1918 private
     inV4Cidr(n, "198.18.0.0", 15) ||    // benchmarking (RFC2544)
+    inV4Cidr(n, "224.0.0.0", 4) ||      // multicast (RFC5771)
     inV4Cidr(n, "240.0.0.0", 4) ||      // reserved / future use (incl. 255.255.255.255)
     n === 0xffffffff                    // limited broadcast
   );
@@ -144,12 +145,30 @@ function isBlockedIPv6(ip) {
     return isBlockedIPv4(embedded);
   }
 
+  // 64:ff9b:1::/48 — local-use NAT64 prefix (RFC 8215).
+  if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0x0001) return true;
+
+  // 2002::/16 — 6to4 embeds an IPv4 address in g[1]:g[2].
+  if (g[0] === 0x2002) {
+    const embedded = `${(g[1] >>> 8) & 0xff}.${g[1] & 0xff}.${(g[2] >>> 8) & 0xff}.${g[2] & 0xff}`;
+    return isBlockedIPv4(embedded);
+  }
+
+  // 2001:0000::/32 — Teredo embeds an XOR-inverted IPv4 client address in g[6]:g[7].
+  if (g[0] === 0x2001 && g[1] === 0x0000) {
+    const hi = (~g[6]) & 0xffff;
+    const lo = (~g[7]) & 0xffff;
+    const embedded = `${(hi >>> 8) & 0xff}.${hi & 0xff}.${(lo >>> 8) & 0xff}.${lo & 0xff}`;
+    return isBlockedIPv4(embedded);
+  }
+
   // fc00::/7 (unique-local fc00–fdff), fe80::/10 (link-local fe80–febf),
-  // fec0::/10 (deprecated site-local fec0–feff).
+  // fec0::/10 (deprecated site-local fec0–feff), ff00::/8 (multicast).
   const h0 = g[0];
   if (h0 >= 0xfc00 && h0 <= 0xfdff) return true;
   if (h0 >= 0xfe80 && h0 <= 0xfebf) return true;
   if (h0 >= 0xfec0 && h0 <= 0xfeff) return true;
+  if ((h0 & 0xff00) === 0xff00) return true;
   return false;
 }
 
@@ -204,23 +223,57 @@ function normalizeAllowlist(entries) {
   return list.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
 }
 
-/** Does this host[:port] match an allowlist entry (host or host:port)? */
+/**
+ * Parse a normalized allowlist entry into `{ host, port }`.
+ * Handles `[ipv6]:port`, `[ipv6]`, bare `ipv6`, `host:port`, and bare `host`.
+ */
+function parseAllowlistEntry(entry) {
+  const s = String(entry || "").trim().toLowerCase();
+  if (!s) return null;
+  if (s.startsWith("[")) {
+    const closeIdx = s.indexOf("]");
+    if (closeIdx === -1) return null;
+    const host = normalizeHost(s.slice(1, closeIdx));
+    const rest = s.slice(closeIdx + 1);
+    if (!rest) return { host, port: "" };
+    if (rest.startsWith(":")) return { host, port: rest.slice(1) };
+    return null;
+  }
+  // Bare IPv6 literal (contains multiple colons)
+  if ((s.match(/:/g) || []).length > 1) {
+    return { host: normalizeHost(s), port: "" };
+  }
+  const colonIdx = s.lastIndexOf(":");
+  if (colonIdx !== -1) {
+    return { host: normalizeHost(s.slice(0, colonIdx)), port: s.slice(colonIdx + 1) };
+  }
+  return { host: normalizeHost(s), port: "" };
+}
+
+/** Does this host[:port] match an allowlist entry (host, [ipv6], host:port, or [ipv6]:port)? */
 function matchesAllowlist(host, port, allowlist) {
   if (!allowlist || allowlist.length === 0) return false;
-  const hostOnly = host;
-  const hostPort = port ? `${host}:${port}` : null;
-  return allowlist.some((e) => e === hostOnly || (hostPort && e === hostPort));
+  const normHost = normalizeHost(host);
+  const normPort = port ? String(port) : "";
+  return allowlist.some((raw) => {
+    const parsed = parseAllowlistEntry(raw);
+    if (!parsed) return false;
+    if (parsed.host !== normHost) return false;
+    return parsed.port === "" || (normPort !== "" && parsed.port === normPort);
+  });
 }
 
 /**
  * Is this host trusted by the allowlist, IGNORING port? An entry matches if it is
- * the bare host, or a `host:port` entry whose host part equals `host`. Used by the
- * delivery-time resolved-IP check, which only knows the host (a DNS lookup has no
- * port), so a `host:port` allowlist entry must still exempt that host's IPs.
+ * the bare host, or a `host:port` / `[ipv6]:port` entry whose host part equals `host`.
  */
 function isHostAllowlisted(host, allowlist) {
   if (!allowlist || allowlist.length === 0) return false;
-  return allowlist.some((e) => e === host || e.split(":")[0] === host);
+  const normHost = normalizeHost(host);
+  return allowlist.some((raw) => {
+    const parsed = parseAllowlistEntry(raw);
+    return !!parsed && parsed.host === normHost;
+  });
 }
 
 /**
