@@ -209,6 +209,18 @@ function validatePathParams(req, res, next) {
     }
   }
 
+  // Validate diff comparison path params (/sessions/:sessionA/diff/:sessionB, /workflows/:traceA/diff/:traceB).
+  for (const paramName of ["sessionA", "sessionB", "traceA", "traceB"]) {
+    if (req.params[paramName] !== undefined) {
+      if (!isSafePathParam(String(req.params[paramName]))) {
+        return res.status(400).json({
+          error: "Bad Request",
+          message: `Invalid ${paramName} format. IDs must not contain special characters like .. or /.`
+        });
+      }
+    }
+  }
+
   next();
 }
 

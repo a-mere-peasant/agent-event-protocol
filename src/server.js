@@ -16,6 +16,7 @@ const { detectAnomalies } = require("./anomalies");
 const { summarizeCost } = require("./costAnalytics");
 const { detectLoops } = require("./loopDetector");
 const { GuardrailEngine } = require("./guardrails");
+const { diffEventStreams } = require("./replayDiff");
 const guardrails = new GuardrailEngine();
 const { validateQuerySpec, runQuery } = require("./customQuery");
 const { validateCreateWebhook, validateUpdateWebhook } = require("./webhooks");
@@ -722,6 +723,60 @@ v1.get("/workflows/:traceId/audit-bundle", requireReadAccess, validatePathParams
   });
 
   return sendAuditBundle(req, res, bundle, secret, traceId);
+});
+
+// GET /sessions/:sessionA/diff/:sessionB — replay diff between two sessions
+v1.get("/sessions/:sessionA/diff/:sessionB", requireReadAccess, validatePathParams, async (req, res) => {
+  const { sessionA, sessionB } = req.params;
+  const [metaA, metaB] = await Promise.all([
+    db.getSession(sessionA, req.tenant_id),
+    db.getSession(sessionB, req.tenant_id)
+  ]);
+  if (!metaA) {
+    return res.status(404).json({ error: "Not Found", message: `Session '${sessionA}' not found` });
+  }
+  if (!metaB) {
+    return res.status(404).json({ error: "Not Found", message: `Session '${sessionB}' not found` });
+  }
+  if (!validateTenantOwnership(metaA, req.tenant_id, "session") ||
+      !validateTenantOwnership(metaB, req.tenant_id, "session")) {
+    return res.status(403).json({ error: "Forbidden", message: "You do not have access to one or both sessions" });
+  }
+  const [eventsA, eventsB] = await Promise.all([
+    db.getSessionEvents(sessionA, { tenantId: req.tenant_id }),
+    db.getSessionEvents(sessionB, { tenantId: req.tenant_id })
+  ]);
+  if (!validateTenantOwnership(eventsA, req.tenant_id, "session_events") ||
+      !validateTenantOwnership(eventsB, req.tenant_id, "session_events")) {
+    return res.status(403).json({ error: "Forbidden", message: "You do not have access to one or both sessions" });
+  }
+  return res.json(diffEventStreams(eventsA, eventsB, { scope: "session", id_a: sessionA, id_b: sessionB }));
+});
+
+// GET /workflows/:traceA/diff/:traceB — replay diff between two workflows
+v1.get("/workflows/:traceA/diff/:traceB", requireReadAccess, validatePathParams, async (req, res) => {
+  const { traceA, traceB } = req.params;
+  const [wfA, wfB] = await Promise.all([
+    db.getWorkflow(traceA, req.tenant_id),
+    db.getWorkflow(traceB, req.tenant_id)
+  ]);
+  if (!wfA) {
+    return res.status(404).json({ error: "Not Found", message: `Workflow '${traceA}' not found` });
+  }
+  if (!wfB) {
+    return res.status(404).json({ error: "Not Found", message: `Workflow '${traceB}' not found` });
+  }
+  const fetchEvents = async (wf) => {
+    const sids = collectSessionIds(wf.tree);
+    const perSession = await Promise.all(sids.map((sid) => db.getSessionEvents(sid, { tenantId: req.tenant_id })));
+    return perSession.flat();
+  };
+  const [eventsA, eventsB] = await Promise.all([fetchEvents(wfA), fetchEvents(wfB)]);
+  if (!validateTenantOwnership(eventsA, req.tenant_id, "workflow_events") ||
+      !validateTenantOwnership(eventsB, req.tenant_id, "workflow_events")) {
+    return res.status(403).json({ error: "Forbidden", message: "You do not have access to one or both workflows" });
+  }
+  return res.json(diffEventStreams(eventsA, eventsB, { scope: "workflow", id_a: traceA, id_b: traceB }));
 });
 
 // ---------------------------------------------------------------------------
