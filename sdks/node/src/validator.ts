@@ -33,7 +33,7 @@ function sanitize(value: unknown, maxLen = 100): string {
 }
 
 function resolvePayloadValidator(schemaRef: string): ValidateFunction | null {
-  const basename = schemaRef.split("/").pop() ?? schemaRef;
+  const basename = schemaRef.split(/[/\\]/).pop() ?? schemaRef;
   if (PAYLOAD_VALIDATORS[basename]) return PAYLOAD_VALIDATORS[basename];
   if (!basename.endsWith(".schema.json")) {
     const withExt = `${basename}.schema.json`;

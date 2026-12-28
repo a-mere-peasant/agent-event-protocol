@@ -27,14 +27,50 @@ export function parseRetryAfter(value: string | null): number {
   return Number.isNaN(n) ? 0 : Math.max(0, n);
 }
 
-/** Map a `fetch` Response to its parsed JSON body, or throw the matching AEP error. */
-export async function handleResponse(resp: Response): Promise<Record<string, unknown>> {
+/** Supported response body modes for {@link handleResponse}. */
+export type ResponseType = "json" | "text" | "bytes";
+
+/**
+ * Compute a full-jitter exponential backoff delay in milliseconds, honoring a
+ * server `Retry-After` value (in seconds) while capping at `maxMs`.
+ */
+export function computeBackoffMs(
+  attempt: number,
+  baseMs = 200,
+  maxMs = 30_000,
+  retryAfterSec = 0,
+): number {
+  const ceiling = Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt));
+  const jittered = Math.random() * ceiling;
+  const retryAfterMs = Math.max(0, retryAfterSec) * 1000;
+  return Math.min(maxMs, Math.max(jittered, retryAfterMs));
+}
+
+/** Map a `fetch` Response to its parsed body, or throw the matching AEP error. */
+export async function handleResponse(resp: Response): Promise<Record<string, unknown>>;
+export async function handleResponse(
+  resp: Response,
+  responseType: "json",
+): Promise<Record<string, unknown> | null>;
+export async function handleResponse(resp: Response, responseType: "text"): Promise<string>;
+export async function handleResponse(resp: Response, responseType: "bytes"): Promise<Uint8Array>;
+export async function handleResponse(
+  resp: Response,
+  responseType: ResponseType = "json",
+): Promise<unknown> {
   const status = resp.status;
+  if (status === 204) {
+    if (responseType === "text") return "";
+    if (responseType === "bytes") return new Uint8Array(0);
+    return null;
+  }
   if (status === 200 || status === 201 || status === 202) {
+    if (responseType === "text") return await resp.text();
+    if (responseType === "bytes") return new Uint8Array(await resp.arrayBuffer());
     return (await resp.json()) as Record<string, unknown>;
   }
   const body = await safeJson(resp);
-  if (status === 400) {
+  if (status === 400 || status === 422) {
     const errs = body.errors;
     throw new AEPValidationError(
       `Validation error: ${JSON.stringify(errs ?? body)}`,

@@ -103,23 +103,25 @@ export function verifyAuditBundle(bundle: unknown, secret: string): AuditVerific
   // --- content digest check ---
   let contentDigestMatch = false;
   if (isObject(manifest)) {
-    const declaredAlg =
-      typeof manifest.content_digest_alg === "string"
-        ? manifest.content_digest_alg
-        : DEFAULT_DIGEST_ALG;
-    if (!SUPPORTED_DIGEST_ALGS.has(declaredAlg)) {
-      errors.push(`Unsupported content_digest_alg '${declaredAlg}'`);
+    const rawAlg = manifest.content_digest_alg;
+    if (rawAlg !== undefined && typeof rawAlg !== "string") {
+      errors.push("manifest.content_digest_alg must be a string");
     } else {
-      const recomputed = contentDigest(eventList, declaredAlg);
-      const cd = manifest.content_digest;
-      contentDigestMatch =
-        typeof cd === "string" &&
-        cd.length === recomputed.length &&
-        timingSafeEqual(Buffer.from(cd, "utf8"), Buffer.from(recomputed, "utf8"));
-      if (!contentDigestMatch) {
-        errors.push(
-          "content_digest does not match the bundled events (events were modified, reordered, added, or dropped)",
-        );
+      const declaredAlg = rawAlg === undefined ? DEFAULT_DIGEST_ALG : rawAlg;
+      if (!SUPPORTED_DIGEST_ALGS.has(declaredAlg)) {
+        errors.push(`Unsupported content_digest_alg '${declaredAlg}'`);
+      } else {
+        const recomputed = contentDigest(eventList, declaredAlg);
+        const cd = manifest.content_digest;
+        contentDigestMatch =
+          typeof cd === "string" &&
+          cd.length === recomputed.length &&
+          timingSafeEqual(Buffer.from(cd, "utf8"), Buffer.from(recomputed, "utf8"));
+        if (!contentDigestMatch) {
+          errors.push(
+            "content_digest does not match the bundled events (events were modified, reordered, added, or dropped)",
+          );
+        }
       }
     }
     const ec = manifest.event_count;
@@ -153,16 +155,16 @@ export function verifyAuditBundle(bundle: unknown, secret: string): AuditVerific
   }
 
   // --- version cross-check (the top-level copy is unsigned) ---
-  if (
-    isObject(manifest) &&
-    bundle.aep_audit_version !== undefined &&
-    bundle.aep_audit_version !== manifest.aep_audit_version
-  ) {
-    errors.push(
-      `aep_audit_version mismatch: bundle '${String(bundle.aep_audit_version)}' vs signed manifest '${String(
-        manifest.aep_audit_version,
-      )}'`,
-    );
+  if (isObject(manifest) && bundle.aep_audit_version !== undefined) {
+    if (typeof bundle.aep_audit_version !== "string") {
+      errors.push("aep_audit_version must be a string");
+    } else if (bundle.aep_audit_version !== manifest.aep_audit_version) {
+      errors.push(
+        `aep_audit_version mismatch: bundle '${bundle.aep_audit_version}' vs signed manifest '${String(
+          manifest.aep_audit_version,
+        )}'`,
+      );
+    }
   }
 
   const per_event: AuditPerEvent[] = eventList.map((e, index) => {

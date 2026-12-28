@@ -20,18 +20,22 @@ export { validateEvent } from "./validator.js";
 export {
   signEvent,
   verifySignature,
+  verifyWebhookSignature,
   canonicalize,
   canonicalizeV2,
   stableStringify,
   type SignOptions,
 } from "./signature.js";
 export { verifyAuditBundle, type AuditVerification, type AuditPerEvent } from "./audit.js";
-export { handleResponse, parseRetryAfter } from "./http.js";
+export { handleResponse, parseRetryAfter, computeBackoffMs, type ResponseType } from "./http.js";
 export {
   AEPClient,
+  BatchingAEPClient,
   type AEPClientOptions,
+  type BatchingAEPClientOptions,
   type ListParams,
   type SessionEventParams,
+  type TimeWindowParams,
 } from "./client.js";
 export {
   AEPError,
@@ -46,9 +50,11 @@ export {
   instrument,
   uninstrument,
   flush,
+  emitPolicyBlocked,
   EmissionCore,
   LangGraphMapper,
   type InstrumentOptions,
+  type PolicyBlockedOptions,
   type ChainStartInfo,
   type ToolStartInfo,
 } from "./instrument.js";

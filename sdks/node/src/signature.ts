@@ -32,6 +32,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { AEPValidationError } from "./exceptions.js";
 import { AEPEvent, SignatureResult } from "./types.js";
 
 /** Canonicalization versions understood by this module. */
@@ -110,6 +111,11 @@ export interface SignOptions {
  */
 export function signEvent(event: AEPEvent, secret: string, opts: SignOptions = {}): AEPEvent {
   const canon = opts.canon ?? "v2";
+  if (typeof canon !== "string" || !SUPPORTED_CANON.has(canon)) {
+    throw new AEPValidationError(
+      `Unsupported canonicalization version '${String(canon)}' — expected 'v1' or 'v2'`,
+    );
+  }
   const value = digestFor(event, canon, secret);
   event.signature =
     canon === "v2" ? { alg: "hmac-sha256", value, canon: "v2" } : { alg: "hmac-sha256", value };
@@ -126,6 +132,27 @@ function timingSafeEqualB64(providedB64: string, expectedB64: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Verify an `X-AEP-Signature` header value against a raw webhook delivery body
+ * and signing secret. Accepts `hmac-sha256=<b64>` or a bare `<b64>` digest.
+ * Constant-time; never throws.
+ */
+export function verifyWebhookSignature(
+  body: string | Uint8Array,
+  headerValue: string | null | undefined,
+  secret: string,
+): boolean {
+  if (typeof headerValue !== "string" || !secret) return false;
+  const prefix = "hmac-sha256=";
+  const provided = headerValue.startsWith(prefix)
+    ? headerValue.slice(prefix.length).trim()
+    : headerValue.trim();
+  if (!provided) return false;
+  const data = typeof body === "string" ? Buffer.from(body, "utf8") : Buffer.from(body);
+  const expected = createHmac("sha256", secret).update(data).digest("base64");
+  return timingSafeEqualB64(provided, expected);
 }
 
 /**
