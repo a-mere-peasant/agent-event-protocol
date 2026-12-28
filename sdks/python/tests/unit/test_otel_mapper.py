@@ -220,7 +220,12 @@ class TestMapSpanToEvent(unittest.TestCase):
         intermediate, final = map_span_to_event(span, self.resource)
 
         self.assertIsNotNone(final["causation_id"])
-        self.assertEqual(final["causation_id"], "00000000deadbeef")
+        from aep.otel.mapper import deterministic_event_id
+
+        self.assertEqual(
+            final["causation_id"],
+            deterministic_event_id(final["trace_id"], "00000000deadbeef", "start"),
+        )
 
     def test_map_span_with_gen_ai_attrs(self):
         attrs = {

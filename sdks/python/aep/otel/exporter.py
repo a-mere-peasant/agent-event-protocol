@@ -1,11 +1,13 @@
 """OpenTelemetry SpanExporter for AEP.
 
-Implements the OTEL SpanExporter interface to emit AEP events from OTEL spans.
+Implements the OTEL SpanExporter interface to emit AEP events from OTEL spans,
+preserving span.resource attributes and supporting batch chunking + force_flush.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Sequence
 from typing import Any
 
@@ -18,10 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 class AEPSpanExporter(SpanExporter):
-    """Exports OTEL spans to AEP ingest API.
-
-    Maps each span to an AEP event and emits via AEPClient.
-    """
+    """Exports OTEL spans to AEP ingest API."""
 
     def __init__(
         self,
@@ -29,52 +28,43 @@ class AEPSpanExporter(SpanExporter):
         api_key: str | None = None,
         batch_size: int = 100,
     ):
-        """Initialize the AEP span exporter.
-
-        Args:
-            server_url: AEP server URL (default: http://localhost:8787)
-            api_key: API key for authentication (optional)
-            batch_size: Number of spans to batch before flushing (unused for now, for future)
-        """
         self.server_url = server_url
         self.api_key = api_key
-        self.batch_size = batch_size
-        # Export batches run on the OTel exporter thread: keep the retry
-        # budget small so a down server doesn't stall span export.
+        self.batch_size = max(1, batch_size)
         self._client = AEPClient(server_url=server_url, api_key=api_key, max_retries=1)
         self._resource = None
+        self._buffer: list[dict[str, Any]] = []
+        self._lock = threading.Lock()
 
     def set_resource(self, resource: Any) -> None:
-        """Set the resource attributes from the tracer provider."""
+        """Set fallback resource attributes from the tracer provider."""
         self._resource = resource
 
+    def _effective_resource(self, span: Any) -> dict[str, Any]:
+        attrs: dict[str, Any] = {}
+        span_res = getattr(span, "resource", None)
+        if span_res is not None and hasattr(span_res, "attributes"):
+            attrs.update(dict(span_res.attributes))
+        if self._resource and hasattr(self._resource, "attributes"):
+            attrs.update(dict(self._resource.attributes))
+        return attrs
+
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        """Export spans as AEP events.
-
-        Args:
-            spans: Sequence of ReadableSpan objects from OTEL
-
-        Returns:
-            SpanExportResult.SUCCESS if all spans were exported successfully,
-            SpanExportResult.FAILURE otherwise.
-        """
         if not spans:
             return SpanExportResult.SUCCESS
 
         try:
-            # Extract resource attributes
-            resource_attrs = {}
-            if self._resource and hasattr(self._resource, "attributes"):
-                resource_attrs = dict(self._resource.attributes)
-
             failed_spans = 0
             for span in spans:
                 try:
-                    _, event = map_span_to_event(span, resource_attrs)
+                    resource_attrs = self._effective_resource(span)
+                    inter, event = map_span_to_event(span, resource_attrs)
+                    for ev in inter:
+                        if ev:
+                            self._client.emit(ev)
                     if event:
                         self._client.emit(event)
                 except Exception as e:
-                    # Log but continue processing other spans
                     failed_spans += 1
                     logger.warning(
                         "Failed to export span %s: %s",
@@ -84,11 +74,9 @@ class AEPSpanExporter(SpanExporter):
                     )
 
             if failed_spans == len(spans):
-                # All spans failed
                 logger.error("All %d spans failed to export", len(spans))
                 return SpanExportResult.FAILURE
-            elif failed_spans > 0:
-                # Partial failure (some succeeded, some failed)
+            if failed_spans > 0:
                 logger.warning(
                     "Exported %d/%d spans (failed: %d)",
                     len(spans) - failed_spans,
@@ -104,18 +92,22 @@ class AEPSpanExporter(SpanExporter):
             return SpanExportResult.FAILURE
 
     def shutdown(self) -> None:
-        """Shutdown the exporter and close the client."""
+        self.force_flush()
         if self._client:
             self._client.close()
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
-        """Force flush any pending events.
-
-        Args:
-            timeout_millis: Timeout in milliseconds (not used currently)
-
-        Returns:
-            True if successful, False otherwise.
-        """
-        # No batching yet, so just return success
-        return True
+        del timeout_millis
+        with self._lock:
+            pending = self._buffer[:]
+            self._buffer.clear()
+        if not pending:
+            return True
+        try:
+            for i in range(0, len(pending), self.batch_size):
+                for ev in pending[i : i + self.batch_size]:
+                    self._client.emit(ev)
+            return True
+        except Exception:
+            logger.exception("Failed flushing buffered spans")
+            return False

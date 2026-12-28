@@ -6,11 +6,12 @@
 > `streamText` / `generateObject` / `embed` / `toolCall` spans land in the AEP
 > ingest as events.
 
-This is a **docs-only integration** — AEP does **not** ship a separate Vercel AI
-SDK instrumentor. The Vercel AI SDK already emits OpenTelemetry spans natively
-when telemetry is enabled, and AEP's Phase 12a Collector exporter already maps
-OTEL spans to AEP events. This page documents how to wire those two together and
-is honest about what does and doesn't map cleanly.
+This integration supports **both** direct export via `@surpradhan/aep`'s
+`AEPSpanExporter` (`POST /events/batch`) or OTLP/HTTP JSON (`POST /otlp/v1/traces`)
+**and** the OpenTelemetry Collector bridge (`otelbridge/exporters/aepexporter`).
+Both paths recognize Vercel AI SDK `ai.toolCall` spans (even with
+`SpanKind=INTERNAL`) and emit deterministic `evt_*` lifecycle pairs so causation
+DAGs and latency analytics resolve cleanly.
 
 ```
 your app (Vercel AI SDK)
