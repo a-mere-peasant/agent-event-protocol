@@ -4260,6 +4260,74 @@
           }
         }
       }
+    },
+    "/sessions/{sessionA}/diff/{sessionB}": {
+      "get": {
+        "summary": "Diff two sessions and detect regressions",
+        "parameters": [
+          {
+            "name": "sessionA",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sessionB",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replay diff result"
+          },
+          "400": {
+            "description": "Invalid ID"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/workflows/{traceA}/diff/{traceB}": {
+      "get": {
+        "summary": "Diff two workflows and detect regressions",
+        "parameters": [
+          {
+            "name": "traceA",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "traceB",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replay diff result"
+          },
+          "400": {
+            "description": "Invalid ID"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
     }
   }
 }

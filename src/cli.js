@@ -301,6 +301,7 @@ Commands:
   export bulk Bulk DB export to local filesystem or S3
   audit       Build / verify / render a tamper-evident audit bundle
   workflow    Query a full workflow tree by trace_id
+  diff        Diff two workflows or sessions and detect regressions
   analytics   Policy-enforcement, performance, custom & anomaly analytics
   metrics     Print this tenant's server metrics (GET /metrics) as JSON
   webhooks    Register & manage outbound webhooks
@@ -955,6 +956,45 @@ async function cmdWorkflow(positional, flags, serverUrl, apiKey) {
   const wf = res.body;
   console.log(`Workflow: \x1b[1m${wf.trace_id}\x1b[0m  (${wf.session_count} session${wf.session_count !== 1 ? "s" : ""})`);
   console.log(JSON.stringify(wf.tree, null, 2));
+}
+
+async function cmdDiff(positional, flags, serverUrl, apiKey) {
+  if (flags.help) {
+    console.log(`
+\x1b[1maep diff\x1b[0m — Diff two workflows or sessions and detect regressions
+
+Usage:
+  aep diff <idA> <idB> [--workflow | --session] [--json]
+`);
+    return;
+  }
+
+  const idA = positional[1];
+  const idB = positional[2];
+  if (!idA || !idB) die("Usage: aep diff <idA> <idB> [--workflow | --session] [--json]");
+  if (!apiKey) die("API key required. Set --key or AEP_API_KEY env var.");
+
+  const useSession = Boolean(flags.session) && !flags.workflow;
+  const route = useSession
+    ? `/sessions/${encodeURIComponent(idA)}/diff/${encodeURIComponent(idB)}`
+    : `/workflows/${encodeURIComponent(idA)}/diff/${encodeURIComponent(idB)}`;
+  const res = await request("GET", `${serverUrl}${route}`, null, {
+    Authorization: `Bearer ${apiKey}`,
+  });
+  if (res.status === 404) die(res.body?.message || `One or both ${useSession ? "sessions" : "workflows"} not found`);
+  if (res.status !== 200) die(`Server returned HTTP ${res.status}: ${JSON.stringify(res.body)}`);
+
+  const d = res.body;
+  if (flags.json) { console.log(JSON.stringify(d, null, 2)); return; }
+  console.log(`Diff (${d.scope}): \x1b[1m${d.id_a}\x1b[0m -> \x1b[1m${d.id_b}\x1b[0m`);
+  console.log(`  alignment: ${d.alignment}, first divergence: ${d.first_divergence_index}`);
+  console.log(`  events delta: ${d.metrics.delta.event_count}, errors delta: ${d.metrics.delta.error_count}, cost delta: $${d.metrics.delta.total_cost_usd}`);
+  if (d.regression_detected) {
+    console.log("  regressions:");
+    for (const r of d.regressions) console.log(`    - [${r.kind}] ${r.message}`);
+  } else {
+    console.log("  no regressions detected");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2062,6 +2102,7 @@ async function main() {
       }
       case "audit":    await cmdAudit(positional, flags, serverUrl, apiKey); break;
       case "workflow": await cmdWorkflow(positional, flags, serverUrl, apiKey); break;
+      case "diff":     await cmdDiff(positional, flags, serverUrl, apiKey); break;
       case "analytics": await cmdAnalytics(positional, flags, serverUrl, apiKey); break;
       case "metrics":  await cmdMetrics(positional, flags, serverUrl, apiKey); break;
       case "webhooks": await cmdWebhooks(positional, flags, serverUrl, apiKey); break;

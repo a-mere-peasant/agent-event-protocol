@@ -52,3 +52,12 @@ export {
   type ChainStartInfo,
   type ToolStartInfo,
 } from "./instrument.js";
+export {
+  ALL_DETECTORS,
+  redactEvent,
+  ClientCircuitBreaker,
+  type RedactionFinding,
+  type RedactOptions,
+  type GuardrailDecision,
+  type CircuitBreakerOptions,
+} from "./guardrails.js";

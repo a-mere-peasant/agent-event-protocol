@@ -18,6 +18,7 @@ Quick start::
 
 from aep._audit import verify_audit_bundle
 from aep._event import create_event
+from aep._guardrails import ClientCircuitBreaker, GuardrailDecision, redact_event
 from aep._signature import canonicalize_v2, sign_event, verify_signature
 from aep._types import CORE_EVENT_TYPES, AgentRole, EventType
 from aep._validator import validate_event
@@ -48,11 +49,14 @@ __all__ = [
     "AEPValidationError",
     "AgentRole",
     "AsyncAEPClient",
+    "ClientCircuitBreaker",
     "EventType",
+    "GuardrailDecision",
     "canonicalize_v2",
     "create_event",
     "flush",
     "instrument",
+    "redact_event",
     "sign_event",
     "uninstrument",
     "validate_event",
