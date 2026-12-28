@@ -18,10 +18,17 @@ Quick start::
 
 from aep._audit import verify_audit_bundle
 from aep._event import create_event
-from aep._signature import canonicalize_v2, sign_event, verify_signature
+from aep._signature import (
+    canonicalize_v2,
+    sign_event,
+    stable_stringify,
+    verify_signature,
+    verify_webhook_signature,
+)
 from aep._types import CORE_EVENT_TYPES, AgentRole, EventType
 from aep._validator import validate_event
 from aep.async_client import AsyncAEPClient
+from aep.batch import BatchingAEPClient
 from aep.client import AEPClient
 from aep.exceptions import (
     AEPAuthError,
@@ -48,14 +55,17 @@ __all__ = [
     "AEPValidationError",
     "AgentRole",
     "AsyncAEPClient",
+    "BatchingAEPClient",
     "EventType",
     "canonicalize_v2",
     "create_event",
     "flush",
     "instrument",
     "sign_event",
+    "stable_stringify",
     "uninstrument",
     "validate_event",
     "verify_audit_bundle",
     "verify_signature",
+    "verify_webhook_signature",
 ]

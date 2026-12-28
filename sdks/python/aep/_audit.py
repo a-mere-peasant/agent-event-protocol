@@ -22,10 +22,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import json
 from typing import Any
 
-from ._signature import canonicalize_v2
+from ._signature import canonicalize_v2, stable_stringify
 
 _SUPPORTED_DIGEST_ALGS = frozenset({"sha256", "sha512"})
 _DEFAULT_DIGEST_ALG = "sha256"
@@ -34,7 +33,7 @@ _DEFAULT_DIGEST_ALG = "sha256"
 def _stable_stringify(value: Any) -> str:
     """Deep, recursively key-sorted, whitespace-free JSON — the manifest's HMAC
     input, byte-identical to the server's ``stableStringify`` (src/_canonical.js)."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return stable_stringify(value)
 
 
 def _serialize_events(events: list[Any]) -> str:

@@ -185,6 +185,8 @@ class _Emitter:
         self._client = client
         self._q: queue.Queue[dict] = queue.Queue(maxsize=max_queue)
         self._dropped = 0
+        self._pending = 0
+        self._cond = threading.Condition()
         self._stop = threading.Event()
         self._worker = threading.Thread(
             target=self._run, name="aep-emit", daemon=True
@@ -195,18 +197,22 @@ class _Emitter:
         atexit.register(self._atexit_flush)
 
     def submit(self, event: dict) -> None:
-        try:
-            self._q.put_nowait(event)
-        except queue.Full:
-            self._dropped += 1
-            # Log on the first drop and then sparsely, so we never spam but never
-            # hide that telemetry was lost.
-            if self._dropped == 1 or self._dropped % 100 == 0:
-                logger.warning(
-                    "AEP: emit queue full — dropped %d event(s) so far. "
-                    "The ingest endpoint may be slow or unreachable.",
-                    self._dropped,
-                )
+        with self._cond:
+            if self._stop.is_set():
+                return
+            try:
+                self._q.put_nowait(event)
+                self._pending += 1
+            except queue.Full:
+                self._dropped += 1
+                # Log on the first drop and then sparsely, so we never spam but never
+                # hide that telemetry was lost.
+                if self._dropped == 1 or self._dropped % 100 == 0:
+                    logger.warning(
+                        "AEP: emit queue full — dropped %d event(s) so far. "
+                        "The ingest endpoint may be slow or unreachable.",
+                        self._dropped,
+                    )
 
     def _run(self) -> None:
         while not self._stop.is_set() or not self._q.empty():
@@ -220,25 +226,25 @@ class _Emitter:
                 logger.warning("AEP: failed to emit %s event: %s", event.get("type"), e)
             finally:
                 self._q.task_done()
+                with self._cond:
+                    self._pending = max(0, self._pending - 1)
+                    if self._pending == 0:
+                        self._cond.notify_all()
 
     def flush(self, timeout: float = 5.0) -> bool:
         """Block until queued events are sent (or ``timeout`` elapses).
 
         Returns ``True`` if the queue drained within the timeout.
         """
-        done = threading.Event()
-
-        def _waiter() -> None:
-            self._q.join()
-            done.set()
-
-        threading.Thread(target=_waiter, name="aep-flush", daemon=True).start()
-        return done.wait(timeout)
+        with self._cond:
+            return self._cond.wait_for(lambda: self._pending == 0, timeout=timeout)
 
     def close(self, timeout: float = 5.0) -> None:
         """Flush, then stop the worker. Does not close the underlying client."""
         self.flush(timeout)
-        self._stop.set()
+        with self._cond:
+            self._stop.set()
+            self._cond.notify_all()
         self._worker.join(timeout=1.0)
         try:
             atexit.unregister(self._atexit_flush)
