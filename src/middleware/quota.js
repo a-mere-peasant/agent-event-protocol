@@ -38,6 +38,7 @@
 const db = require("../db");
 
 const DEFAULT_REFRESH_MS = 10000;
+const MAX_CACHE_SIZE = 5000;
 
 // projectId -> { usage, quota, tenantId, fetchedAt }
 const cache = new Map();
@@ -83,6 +84,11 @@ async function loadProject(projectId) {
     tenantId: project.tenant_id,
     fetchedAt: now
   };
+  if (cache.has(projectId)) cache.delete(projectId);
+  if (cache.size >= MAX_CACHE_SIZE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
   cache.set(projectId, entry);
   return entry;
 }
