@@ -1201,7 +1201,18 @@
     <div class="card reject-panel" id="wh-deliveries-card" style="display:none">
       <div class="panel-header" style="margin-bottom:12px">
         <div class="panel-title">Recent deliveries <span id="wh-del-target" class="hint"></span></div>
-        <button class="btn secondary" onclick="if(window._whSelected) loadWebhookDeliveries(window._whSelected)">Refresh</button>
+        <button class="btn secondary" onclick="reloadSelectedWebhookDeliveries()">Refresh</button>
+      </div>
+      <div class="reject-toolbar">
+        <input id="wh-del-since" type="datetime-local" autocomplete="off" aria-label="Deliveries since" />
+        <input id="wh-del-until" type="datetime-local" autocomplete="off" aria-label="Deliveries until" />
+        <div class="qs-btns">
+          <button class="btn secondary" onclick="setQuickRange('wh-del',1);reloadSelectedWebhookDeliveries()">1h</button>
+          <button class="btn secondary" onclick="setQuickRange('wh-del',24);reloadSelectedWebhookDeliveries()">24h</button>
+          <button class="btn secondary" onclick="setQuickRange('wh-del',168);reloadSelectedWebhookDeliveries()">7d</button>
+          <button class="btn secondary" onclick="clearRange('wh-del');reloadSelectedWebhookDeliveries()">Clear</button>
+        </div>
+        <button class="btn secondary" onclick="reloadSelectedWebhookDeliveries()">Apply</button>
       </div>
       <div id="wh-deliveries"><div class="empty">Select a webhook above.</div></div>
     </div>
@@ -1442,7 +1453,11 @@ function clearRange(prefix) {
   document.getElementById(prefix + '-since').value = '';
   document.getElementById(prefix + '-until').value = '';
 }
-function toIso(localVal) { return localVal ? new Date(localVal).toISOString() : ''; }
+function toIso(localVal) {
+  if (!localVal) return '';
+  const d = new Date(localVal);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SSE / Real-time
@@ -3156,6 +3171,10 @@ async function whDelete(id) {
 
 const WH_STATUS_COLOR = { success: 'var(--accent)', failed: 'var(--warn)', pending: 'var(--warm)' };
 
+function reloadSelectedWebhookDeliveries() {
+  if (window._whSelected) loadWebhookDeliveries(window._whSelected);
+}
+
 async function loadWebhookDeliveries(id) {
   window._whSelected = id;
   const card = document.getElementById('wh-deliveries-card');
@@ -3163,8 +3182,14 @@ async function loadWebhookDeliveries(id) {
   document.getElementById('wh-del-target').textContent = '(' + id + ')';
   const body = document.getElementById('wh-deliveries');
   body.innerHTML = '<div class="empty">Loading…</div>';
+  const since = toIso(document.getElementById('wh-del-since').value);
+  const until = toIso(document.getElementById('wh-del-until').value);
+  const qs = new URLSearchParams();
+  if (since) qs.set('since', since);
+  if (until) qs.set('until', until);
+  const url = '/webhooks/' + encodeURIComponent(id) + '/deliveries' + (qs.toString() ? '?' + qs : '');
   try {
-    const data = await fetchJson('/webhooks/' + encodeURIComponent(id) + '/deliveries');
+    const data = await fetchJson(url);
     renderWebhookDeliveries(data.deliveries || []);
   } catch (e) {
     body.innerHTML = `<div class="empty">Could not load deliveries (${esc(e.message)}).</div>`;
@@ -3174,7 +3199,13 @@ async function loadWebhookDeliveries(id) {
 function renderWebhookDeliveries(deliveries) {
   const body = document.getElementById('wh-deliveries');
   if (!deliveries.length) {
-    body.innerHTML = '<div class="empty">No delivery attempts recorded yet.</div>';
+    const filtered = Boolean(
+      document.getElementById('wh-del-since')?.value ||
+      document.getElementById('wh-del-until')?.value
+    );
+    body.innerHTML = filtered
+      ? '<div class="empty">No delivery attempts in the selected window.</div>'
+      : '<div class="empty">No delivery attempts recorded yet.</div>';
     return;
   }
   body.innerHTML = deliveries.map(d => {
@@ -3342,6 +3373,15 @@ document.getElementById('wfg-wrap').addEventListener('keydown', e => {
       const since = document.getElementById('shared-since').value;
       const until = document.getElementById('shared-until').value;
       if (since && until) runCurrentAnalytics();
+    });
+  });
+})();
+
+// Auto-trigger webhook deliveries reload when either date filter changes
+(function wireWebhookDeliveryRange() {
+  ['wh-del-since', 'wh-del-until'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      reloadSelectedWebhookDeliveries();
     });
   });
 })();

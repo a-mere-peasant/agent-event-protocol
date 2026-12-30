@@ -4158,9 +4158,41 @@ describe("Webhooks — GET /webhooks/:id/deliveries (Phase 16-D)", () => {
     assert.equal(body.deliveries.length, 1);
   });
 
+  test("filters deliveries by ?since (inclusive) and ?until (exclusive)", async () => {
+    // Seeded timestamps: 00:00:00Z, 00:01:00Z, 00:02:00Z
+    const sinceRes = await fetch(
+      `${baseUrl}/webhooks/${webhookId}/deliveries?since=${encodeURIComponent("2026-06-13T00:01:00.000Z")}`,
+      { headers: { Authorization: `Bearer ${readKey}` } }
+    );
+    assert.equal(sinceRes.status, 200);
+    const sinceBody = await sinceRes.json();
+    assert.equal(sinceBody.deliveries.length, 2);
+    assert.ok(sinceBody.deliveries.every((d) => d.created_at >= "2026-06-13T00:01:00.000Z"));
+
+    const untilRes = await fetch(
+      `${baseUrl}/webhooks/${webhookId}/deliveries?until=${encodeURIComponent("2026-06-13T00:02:00.000Z")}`,
+      { headers: { Authorization: `Bearer ${readKey}` } }
+    );
+    assert.equal(untilRes.status, 200);
+    const untilBody = await untilRes.json();
+    assert.equal(untilBody.deliveries.length, 2);
+    assert.ok(untilBody.deliveries.every((d) => d.created_at < "2026-06-13T00:02:00.000Z"));
+
+    const rangeRes = await fetch(
+      `${baseUrl}/webhooks/${webhookId}/deliveries?since=${encodeURIComponent("2026-06-13T00:01:00.000Z")}&until=${encodeURIComponent("2026-06-13T00:02:00.000Z")}`,
+      { headers: { Authorization: `Bearer ${readKey}` } }
+    );
+    assert.equal(rangeRes.status, 200);
+    const rangeBody = await rangeRes.json();
+    assert.equal(rangeBody.deliveries.length, 1);
+    assert.equal(rangeBody.deliveries[0].created_at, "2026-06-13T00:01:00.000Z");
+  });
+
   test("400 on a malformed since/until", async () => {
     const res = await fetch(`${baseUrl}/webhooks/${webhookId}/deliveries?since=not-a-date`, { headers: { Authorization: `Bearer ${readKey}` } });
     assert.equal(res.status, 400);
+    const res2 = await fetch(`${baseUrl}/webhooks/${webhookId}/deliveries?until=not-a-date`, { headers: { Authorization: `Bearer ${readKey}` } });
+    assert.equal(res2.status, 400);
   });
 
   test("404 for an unknown webhook id", async () => {
